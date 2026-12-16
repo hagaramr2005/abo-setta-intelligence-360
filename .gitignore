@@ -1,0 +1,26 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.log
+frontend/node_modules/
+data/*
+!data/README.md
+runtime/
+*.duckdb
+*.duckdb.wal
+*.sqlite3
+*.sqlite3-*
+*.parquet
+AboSetta*Backup*.json
+abosetta_project*.zip
+
+# Keep source data, exports and local release evidence off GitHub.
+*.zip
+docs/screenshots/
+docs/*_RESULTS.json
+docs/GOVERNED_VALIDATION.json
+docs/BROWSER_QA.json
+docs/RECONCILIATION_REPORT.md
+docs/DATA_QUALITY_REPORT.md

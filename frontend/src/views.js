@@ -1,0 +1,250 @@
+import { escapeHtml as h, pages } from './content.js';
+import { icon } from './icons.js';
+import { governanceControls } from './governance.js';
+import { reviewFilter } from './invoice_review.js';
+import { bilingual, renderCommerce, workspace } from './commerce.js';
+import { aboSettaLogo, companyName } from './assets.js';
+
+const optionFilters = [
+  ['branch', 'branches'], ['category', 'categories'], ['customer', 'customers'], ['product', 'products'],
+  ['supplier', 'suppliers'], ['representative', 'representatives'], ['status', 'statuses'],
+];
+const groupKeys = ['overview', 'planning', 'governance'];
+const rolePages = {manager: ['store', 'catalog', 'decisions', 'inventory', 'actions', 'taxonomy'], technical: ['quality','etl','warehouse','engineering','profiling'], analyst: pages.map(page => page.key).filter(key => !['decisions','invoice_review','quality','etl','warehouse','engineering','profiling'].includes(key))};
+export const canOpen = (role, key) => !rolePages[role] || rolePages[role].includes(key);
+const operational = new Set(['quality', 'etl', 'warehouse', 'engineering', 'profiling', 'invoice_review']);
+
+export function renderShell(state, ctx) {
+  const t = ctx.translate;
+  const name = state.page.name[ctx.index];
+  const selection = state.meta?.source_loaded ?? state.data?.source_loaded;
+  const status = state.error ? 'unavailable' : selection === true ? 'connected' : selection === false ? 'unconnected' : 'connecting';
+  return `<div class="shell">
+    <aside class="sidebar${state.menu ? ' show' : ''}" id="sidebar">
+      <a class="brand" href="#${state.defaultPage || 'home'}">${aboSettaLogo()}<span class="brand-names"><strong>${companyName}</strong><small>${h(bilingual(ctx, 'Abo Setta Retail Intelligence 360', 'أبو ستة لذكاء التجزئة ٣٦٠'))}</small></span></a>
+      <nav class="sidebar-nav" aria-label="${h(t('navigation'))}">${groupKeys.map((group) => `<div class="nav-group"><h2>${h(t(group))}</h2>${pages.filter((page) => page.group === group && canOpen(state.session?.role, page.key)).map((page) => `<a href="#${page.key}" data-page="${page.key}"${page.key === state.page.key ? ' aria-current="page"' : ''}>${icon(page.icon)}<span>${h(page.name[ctx.index])}</span>${page.key === state.page.key ? `<span class="nav-active">${icon('chevron', 12)}</span>` : ''}</a>`).join('')}</div>`).join('')}</nav>
+      <div class="sidebar-footer">${h(t('companyServices'))}</div>
+    </aside>
+    <button class="mobile-shade${state.menu ? ' show' : ''}" data-action="menu" aria-label="${h(t('close'))}"></button>
+    <div class="surface">
+      <header class="topbar"><div class="topbar-left"><button type="button" class="icon-button menu-button" data-action="menu" aria-expanded="${state.menu}" aria-controls="sidebar" aria-label="${h(t('menu'))}">${icon('menu', 21)}</button><div class="breadcrumb"><span>${h(t('workspace'))}</span>${icon('chevron', 13)}<strong>${h(name)}</strong></div></div>
+      <div class="topbar-actions"><button type="button" class="button subtle small lang-button" data-action="language">${h(bilingual(ctx, 'العربية', 'الواجهة الإنجليزية'))}</button>${state.session?.required ? `<button type="button" class="button subtle small" data-action="logout">${h(bilingual(ctx, 'Sign out', 'خروج'))}</button>` : ''}<span class="source-state ${status}" title="${h(t('sourceFoot'))}"><i></i>${h(t(status))}</span></div></header>
+      <main class="main" id="main" tabindex="-1">${renderMain(state, ctx)}</main>
+    </div>
+  </div>`;
+}
+
+function hero(state, ctx) {
+  const t = ctx.translate;
+  const min = state.meta?.filters?.dates?.min;
+  const max = state.meta?.filters?.dates?.max;
+  const dateRange = min && max ? `${ctx.date(min)} – ${ctx.date(max)}` : t('noDates');
+  const freshness = state.meta?.last_refresh || state.data?.updated_at;
+  return `<section class="hero" aria-label="أبو ستة لذكاء التجزئة ٣٦٠"><div class="hero-grid" aria-hidden="true"></div>
+    <div class="hero-identity">${aboSettaLogo('hero-logo')}<div class="hero-main"><div class="hero-brand">${companyName}<span></span>${h(bilingual(ctx, 'Abo Setta Retail Intelligence 360', 'أبو ستة لذكاء التجزئة ٣٦٠'))}</div><h2>${h(t('subtitle'))}</h2><p>${h(state.meta?.demo_mode ? (ctx.index ? "بيانات اصطناعية للعرض فقط" : "Independent synthetic demonstration dataset") : t('sourceFoot'))}</p></div></div>
+    <div class="hero-details"><div>${icon('calendar', 16)}<span>${h(t('source'))}<strong>${h(dateRange)}</strong></span></div><div>${icon('clock', 16)}<span>${h(t('refresh'))}<strong>${h(freshness ? ctx.date(freshness) : t('noRefresh'))}</strong></span></div></div>
+  </section>`;
+}
+
+function selectOptions(name, key, state, ctx) {
+  const filterOptions = state.meta?.filters?.[key] || [];
+  return filterOptions.map((item) => {
+    const value = item.value ?? item.id ?? item;
+    const label = (ctx.index && item.label_ar) || item.label || item.name || value;
+    return `<option value="${h(value)}"${String(value) === state.filters[name] ? ' selected' : ''}>${h(ctx.label(label))}</option>`;
+  }).join('');
+}
+
+function selectFilter(name, key, state, ctx) {
+  const t = ctx.translate;
+  return `<label class="field"><span>${h(t(name))}</span><select name="${name}" data-filter="${name}"><option value="">${h(t(name === 'branch' ? 'allBranches' : 'all'))}</option>${selectOptions(name, key, state, ctx)}</select></label>`;
+}
+
+function filterPanel(state, ctx) {
+  const t = ctx.translate;
+  if (operational.has(state.page.key)) return '';
+  const query = state.filters;
+  const count = Object.keys(query).filter((key) => query[key] && !['horizon', 'lead_time'].includes(key)).length;
+  return `<section class="filters${state.more ? ' expanded' : ''}" aria-label="${h(t('scope'))}">
+    <div class="filter-top"><div class="filter-caption"><span class="filter-icon">${icon('filter', 19)}</span><strong>${h(t('filters'))}</strong>${count ? `<span class="filter-count">${ctx.format(count)}</span>` : ''}</div>
+    <div class="filter-controls"><label class="field"><span>${h(t('from'))}</span><input type="text" inputmode="numeric" name="start" maxlength="10" placeholder="${h(bilingual(ctx, 'Year-month-day', 'سنة-شهر-يوم'))}" data-filter="start" value="${h(ctx.label(query.start || ''))}"></label>
+    <label class="field"><span>${h(t('to'))}</span><input type="text" inputmode="numeric" name="end" maxlength="10" placeholder="${h(bilingual(ctx, 'Year-month-day', 'سنة-شهر-يوم'))}" data-filter="end" value="${h(ctx.label(query.end || ''))}"></label>
+    ${selectFilter(...optionFilters[0], state, ctx)}</div>
+    <div class="filter-buttons"><button type="button" class="button secondary small" data-action="more" aria-expanded="${state.more}">${icon(state.more ? 'close' : 'filter', 14)}<span>${h(t(state.more ? 'fewer' : 'more'))}</span></button>${count ? `<button type="button" class="button subtle small" data-action="clear">${h(t('clear'))}</button>` : ''}</div></div>
+    ${state.more ? `<div class="filter-expanded">${optionFilters.slice(1).filter(([, key]) => state.meta?.filters?.[key]?.length).map(([name, key]) => selectFilter(name, key, state, ctx)).join('')}</div>` : ''}
+  </section>`;
+}
+
+function pageControls(state, ctx) {
+  const t = ctx.translate;
+  if (state.page.key === 'forecast' || state.page.key === 'inventory') {
+    const options = (values, selected) => values.map((value) => `<option value="${value}"${value === Number(selected) ? ' selected' : ''}>${h(ctx.format(value, 'days'))}</option>`).join('');
+    return `<section class="scenario-controls card" aria-label="${h(t('scope'))}">${state.page.key === 'forecast' ? `<label class="field"><span>${h(t('forecastHorizon'))}</span><select data-filter="horizon">${options([7, 14, 21, 28, 30], state.filters.horizon || 7)}</select></label>` : `<label class="field"><span>${h(t('supplierLead'))}</span><select data-filter="lead_time">${options([3, 5, 7, 10, 14, 21, 30], state.filters.lead_time || 14)}</select></label>`}</section>`;
+  }
+  if (state.page.key === 'etl') {
+    const stages = ['raw', 'staging', 'validation', 'model', 'warehouse', 'analytics'];
+    const icons = ['reports', 'lines', 'quality', 'etl', 'warehouse', 'dashboard'];
+    return `<section class="card pipeline"><header class="card-heading"><h2>${h(t('pipeline'))}</h2></header><ol>${stages.map((stage, i) => `<li><span>${icon(icons[i], 18)}</span>${h(t(stage))}</li>`).join('')}</ol></section>`;
+  }
+  return '';
+}
+
+function kpiIcon(key, index) {
+  if (/margin|profit|revenue|cash|paid|purchas|spend|discount|expense|receivable|balance|value|sales/.test(key)) return 'finance';
+  if (/customer|representative/.test(key)) return 'customers';
+  if (/inventor|stock|unit/.test(key)) return 'inventory';
+  if (/quality|valid|uniqu|integrity/.test(key)) return 'quality';
+  if (/order|invoice/.test(key)) return 'basket';
+  return ['trend', 'basket', 'finance', 'inventory', 'actions', 'quality'][index % 6];
+}
+
+function kpiGrid(kpis, ctx, offset = 0) {
+  if (!kpis?.length) return '';
+  return `<div class="kpis">${kpis.map((kpi, index) => {
+    const label = ctx.index && kpi.label_ar ? kpi.label_ar : ctx.label(kpi.label);
+    const value = ctx.format(kpi.value, kpi.unit);
+    const detail = kpi.delta === undefined || kpi.delta === null ? '' : `<span class="kpi-change ${kpi.delta < 0 ? 'negative' : 'positive'}">${h(ctx.format(kpi.delta, '%'))}</span>`;
+    return `<button class="card kpi" type="button" data-kpi="${index + offset}" aria-label="${h(`${label}: ${value}. ${ctx.translate('evidence')}`)}"><span class="kpi-top"><span class="kpi-icon${index % 4 === 2 ? ' gold' : ''}">${icon(kpiIcon(kpi.key || '', index), 17)}</span><span class="kpi-arrow">${icon('upRight', 15)}</span></span><span class="kpi-label">${h(label)}</span><strong dir="auto">${h(value)}</strong>${detail}</button>`;
+  }).join('')}</div>`;
+}
+
+export function tableViewState(state, index) {
+  const table = state.data.tables[index];
+  return state.tableState[table.key] ||= { search: '', sort: '', direction: 1, page: 0 };
+}
+
+function fieldValue(row, column, ctx) {
+  return ctx?.index && row[column.key + '_ar'] != null ? row[column.key + '_ar'] : row[column.key];
+}
+
+function fieldText(value, column, ctx) {
+  if (Array.isArray(value)) return value.map((item) => typeof item === 'object' ? JSON.stringify(item) : item).join(', ');
+  if (value && typeof value === 'object') return JSON.stringify(value);
+  if (value && (column.unit === 'date' || column.format === 'date')) return ctx.date(value);
+  return ctx.format(value, column.unit || column.format || (column.key === 'percent' ? '%' : ''));
+}
+
+export function tablePage(table, view, ctx) {
+  const size = 10;
+  const search = view.search.trim().toLocaleLowerCase();
+  const localizedSearch = ctx.label(search).toLocaleLowerCase();
+  const source = table.rows || [];
+  const visible = source.map((row, index) => ({ row, index })).filter(({row}) => {
+    if (view.reviewKind && row.kind !== view.reviewKind) return false;
+    return !search || table.columns.some(column =>
+      String(row[column.key] ?? '').toLocaleLowerCase().includes(search) ||
+      String(fieldText(fieldValue(row, column, ctx), column, ctx)).toLocaleLowerCase().includes(localizedSearch));
+  });
+  if (view.sort) visible.sort((a, b) => {
+    const left = a.row[view.sort];
+    const right = b.row[view.sort];
+    if (left == null) return right == null ? 0 : 1;
+    if (right == null) return -1;
+    return view.direction * (typeof left === 'number' && typeof right === 'number' ? left - right : String(left).localeCompare(String(right), undefined, {numeric: true}));
+  });
+  const pages = Math.max(1, Math.ceil(visible.length / size));
+  view.page = Math.min(view.page, pages - 1);
+  return {rows: visible.slice(view.page * size, view.page * size + size), page: view.page, pages, total: visible.length, size};
+}
+
+export function statusCell(value, column, ctx) {
+  const key = String(value ?? '').toLowerCase();
+  const statusColumn = /(^|_)(status|severity|state)$/.test(column.key);
+  const variant = /critical|fail|reject|cancel|negative/.test(key) ? 'danger' : /high|open|pending|review/.test(key) ? 'warn' : /paid|resolved|success|valid|applied|complete/.test(key) ? 'okay' : 'muted';
+  const formatted = h(fieldText(value, column, ctx));
+  if (statusColumn && value != null) return `<span class="chip ${variant}">${formatted}</span>`;
+  return formatted;
+}
+
+export function tableData(table, index, view, ctx) {
+  const t = ctx.translate;
+  const page = tablePage(table, view, ctx);
+  const formatNumber = (number) => ctx.format(number);
+  const sortHeader = (column) => {
+    const sorted = column.key === view.sort;
+    const label = ctx.index && column.label_ar ? column.label_ar : ctx.label(column.label);
+    return `<th scope="col"${sorted ? ` aria-sort="${view.direction === 1 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${h(column.key)}" data-table="${index}">${h(label)} ${icon(sorted ? 'down' : 'sort', 12)}</button></th>`;
+  };
+  return `<div class="table-scroll" tabindex="0"><table><thead><tr>${table.columns.map(sortHeader).join('')}<th scope="col"><span class="sr-only">${h(t('inspect'))}</span></th></tr></thead><tbody>${page.rows.map(({row, index: rowIndex}) => `<tr>${table.columns.map((column) => `<td>${statusCell(fieldValue(row, column, ctx), column, ctx)}</td>`).join('')}<td class="row-action"><button type="button" class="icon-button" data-table="${index}" data-row="${rowIndex}" aria-label="${h(t('inspect'))}">${icon('arrow', 15)}</button></td></tr>`).join('')}</tbody></table></div>
+    ${page.rows.length ? '' : `<div class="empty compact">${icon('empty', 21)}<p>${h(t('noRows'))}</p></div>`}
+    <footer class="table-footer"><span>${page.total ? `${formatNumber(page.page * page.size + 1)}–${formatNumber(Math.min(page.total, (page.page + 1) * page.size))} / ` : ''}${formatNumber(page.total)} ${h(t('records'))}</span><div class="pagination"><button type="button" class="icon-button reverse" data-page-table="${index}" data-delta="-1" aria-label="${h(t('previous'))}"${page.page <= 0 ? ' disabled' : ''}>${icon('chevron', 16)}</button><span>${formatNumber(page.page + 1)} / ${formatNumber(page.pages)}</span><button type="button" class="icon-button" data-page-table="${index}" data-delta="1" aria-label="${h(t('next'))}"${page.page + 1 >= page.pages ? ' disabled' : ''}>${icon('chevron', 16)}</button></div></footer>`;
+}
+
+export function queryString(filters) {
+  return new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString();
+}
+
+function comparison(state, ctx) {
+  const table = state.data.tables?.find(({key}) => key === 'suppliers');
+  const rows = table?.rows || [];
+  if (rows.length < 2) return '';
+  const t = ctx.translate;
+  const selection = [state.comparison[0], state.comparison[1]];
+  const chosen = selection.map((value, index) => rows.find((row) => row.id === value) || rows[index]);
+  const comparisonKeys = new Set(['expenditure', 'share', 'transactions', 'average_purchase', 'linked_payments', 'linked_payment_coverage', 'document_gap', 'products', 'cost_change', 'score']);
+  const columns = table.columns.filter(({key}) => comparisonKeys.has(key));
+  const label = (column) => ctx.index && column.label_ar ? column.label_ar : ctx.label(column.label);
+  return `<section class="card vendor-comparison"><header class="card-heading"><h2>${h(t('compare'))}</h2></header><div class="comparison-inputs">${chosen.map((row, index) => `<label class="field"><span>${h(t(index ? 'secondSupplier' : 'firstSupplier'))}</span><select data-compare="${index}">${rows.map((candidate) => `<option value="${h(candidate.id)}"${row.id === candidate.id ? ' selected' : ''}>${h(candidate.supplier)}</option>`).join('')}</select></label>`).join('')}</div><div class="table-scroll" tabindex="0"><table><thead><tr><th scope="col">${h(t('metric'))}</th>${chosen.map((row) => `<th scope="col">${h(row.supplier)}</th>`).join('')}</tr></thead><tbody>${columns.map((column) => `<tr><th scope="row">${h(label(column))}</th>${chosen.map((row) => `<td>${h(fieldText(row[column.key], column, ctx))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+}
+
+function renderTable(table, index, state, ctx) {
+  const t = ctx.translate;
+  const view = tableViewState(state, index);
+  const label = ctx.index && table.title_ar ? table.title_ar : ctx.label(table.title);
+  return `<section class="card table-card" id="table-${h(table.key)}"><header class="card-heading table-heading"><div><h2>${h(label)}</h2>${table.subtitle ? `<p>${h(ctx.index && table.subtitle_ar ? table.subtitle_ar : table.subtitle)}</p>` : ''}</div><div class="table-tools">${table.key === 'invoice_review_queue' ? reviewFilter(index, view.reviewKind || '') : ''}<label class="search">${icon('search', 16)}<input type="search" data-search="${index}" value="${h(view.search)}" placeholder="${h(t('search'))}" aria-label="${h(t('search'))}"></label>${table.exportable === false ? '' : `<button type="button" class="button secondary small" data-action="export-arabic" data-export-table="${index}">${icon('download', 16)}<span>تصدير جدول</span></button>`}</div></header><div id="table-data-${index}">${tableData(table, index, view, ctx)}</div></section>`;
+}
+
+function actions(state, ctx) {
+  const t = ctx.translate;
+  if (state.page.key === 'etl') return `<button class="button primary" data-action="etl"${state.mutating ? ' disabled' : ''}>${icon('etl', 17)} ${h(t(state.mutating ? 'etlRunning' : 'etlRun'))}</button>`;
+  if (state.page.key === 'reports') return `<button class="button primary" data-action="print-executive">${icon('printer', 17)} ${h(t('openExecutive'))}</button>`;
+  if (state.page.key === 'executive') return `<a class="button primary" href="#invoice_review">مراجعة ربط الفواتير</a><button class="button secondary" data-action="presentation" aria-pressed="${Boolean(state.presentation)}">${h(t(state.presentation ? 'exitPresentation' : 'presentation'))}</button><button class="button secondary" data-action="print"${state.data?.source_loaded === true ? '' : ' disabled'}>${icon('printer', 17)} ${h(t('print'))}</button>`;
+  return '';
+}
+
+function body(state, ctx) {
+  const t = ctx.translate;
+  if (state.error) return `<section class="card empty">${icon('actions', 27)}<h2>${h(t('error'))}</h2><p>${h(t('errorText'))}</p><button class="button primary" data-action="retry">${h(t('retry'))}</button></section>`;
+  if (!state.data) return `<section class="card empty loading" aria-busy="true" role="status"><span class="spinner"></span><p>${h(t('loading'))}</p></section>`;
+  if (!state.data.source_loaded && !operational.has(state.page.key)) return `<section class="card empty">${icon('warehouse', 27)}<h2>${h(t('blocked'))}</h2><p>${h(t('blockedText'))}</p><a class="button primary" href="#etl">${h(pages.find(({key}) => key === 'etl').name[ctx.index])}</a></section>`;
+  if (workspace.has(state.page.key)) return renderCommerce(state, ctx);
+  const { kpis = [], charts = [], tables = [], notes = [] } = state.data;
+  const executive = state.page.key === 'executive';
+  const firstCharts = executive ? charts.slice(0, 2) : charts;
+  const forecastCharts = state.page.key === 'forecast' ? ' wide-first' : '';
+  const chartGrid = (items, offset = 0) => items.length && state.chartRenderer ? `<div class="charts${forecastCharts}">${items.map((chart, index) => state.chartRenderer(chart, index + offset, ctx)).join('')}</div>` : '';
+  const additional = executive ? `${kpiGrid(kpis.slice(4), ctx, 4)}${chartGrid(charts.slice(2), 2)}` : '';
+  return `${pageControls(state, ctx)}${governanceControls(state, ctx)}${kpiGrid(executive ? kpis.slice(0, 4) : kpis, ctx)}${state.chartError ? `<p role="status">${h(bilingual(ctx, 'Charts are unavailable. Supporting tables are below.', 'الرسوم غير متاحة. الأدلة موجودة في الجداول تحت.'))}</p>` : ''}${chartGrid(firstCharts)}${additional}${state.page.key === 'suppliers' ? comparison(state, ctx) : ''}${tables.map((table, index) => renderTable(table, index, state, ctx)).join('')}${notes.length ? `<details class="card view-notes"><summary>${icon('info', 17)} ${h(t('definitions'))}</summary><ul>${(ctx.index && state.data.notes_ar?.length ? state.data.notes_ar : notes).map((note) => `<li>${h(note)}</li>`).join('')}</ul></details>` : ''}${!(kpis.length || charts.length || tables.length || notes.length) ? `<section class="card empty">${icon('empty', 23)}<p>${h(t('noRows'))}</p></section>` : ''}`;
+}
+
+function copilotPanel(ctx) {
+  const options = [['categories','Best-selling categories','الفئات الأعلى مبيعًا'],['unclassified','Unclassified products','المنتجات غير المصنفة'],['rep_attention','Representative workload and attribution','عبء المندوبين والإسناد'],['assignments','Customers awaiting assignment','العملاء بانتظار التعيين'],['receivables','Outstanding invoices','الفواتير المفتوحة'],['preprocessing','Completeness before and after ETL','الاكتمال قبل المعالجة وبعدها'],['anomalies','Anomalies for review','الحالات الشاذة للمراجعة'],['lineage','Record transformations','تحويلات السجلات'],['performance','Business performance','أداء الأعمال'],['sales','Sales trends','اتجاهات المبيعات'],['customers','Customer retention','الاحتفاظ بالعملاء'],['suppliers','Supplier exposure','مخاطر الموردين'],['inventory','Inventory risks','مخاطر المخزون'],['priorities','Management priorities','أولويات الإدارة'],['quality','Data quality','جودة البيانات'],['forecast','Forecast reliability','موثوقية التوقعات']];
+  return `<section class="card copilot-panel"><div><h2>${ctx.index ? 'المساعد التنفيذي' : 'Executive Copilot'}</h2><p>${ctx.index ? 'مساعد قائم على الأدلة والقواعد دون نموذج لغوي' : 'Offline evidence assistant · deterministic analytics, not generative AI'}</p></div><div class="copilot-controls"><label class="field"><span>${ctx.index ? 'اختر سؤالا' : 'Choose a question'}</span><select id="copilot-intent">${options.map(([key,en,ar])=>`<option value="${key}">${h(ctx.index ? ar : en)}</option>`).join('')}</select></label><button class="button primary" data-action="copilot">${ctx.index ? 'عرض الأدلة' : 'Show evidence'}</button></div><div id="copilot-lineage" class="governance-links" hidden><label class="field"><span>${ctx.index ? 'اسم جدول المستودع' : 'Warehouse table name'}</span><input id="copilot-entity" maxlength="180" placeholder="الفواتير"></label><label class="field"><span>${ctx.index ? 'موضع المصدر' : 'Source position'}</span><input id="copilot-position" maxlength="180" placeholder="0"></label></div><div id="copilot-result" aria-live="polite"></div></section>`;
+}
+
+export function renderMain(state, ctx) {
+  const name = state.page.name[ctx.index];
+  return `${(state.meta?.demo_mode || state.data?.demo_mode) ? `<div class="demo-banner" role="status">وضع العرض التجريبي · بيانات اصطناعية فقط</div>` : ""}${state.page.key === "home" && state.data?.source_loaded && !state.error ? "" : `<div class="page-top"><div><h1>${h(name)}</h1><p>${h(state.page.description[ctx.index])}</p></div><div class="page-actions">${actions(state, ctx)}</div></div>`}
+    ${state.page.key === 'executive' ? hero(state, ctx) : ''}${filterPanel(state, ctx)}${state.page.key === "executive" && state.data?.source_loaded ? copilotPanel(ctx) : ""}${state.stale ? `<p class="stale-notice" role="status">${h(bilingual(ctx, 'Showing the last loaded snapshot. Service connection will be checked again.', 'دي آخر لقطة اتحملت. هنعيد التحقق من الاتصال بالخدمة.'))}</p>` : ""}<div class="data-view" aria-busy="${state.loading}">${body(state, ctx)}</div>`;
+}
+
+export function rowFields(row, columns, ctx) {
+  const known = new Map((columns || []).map((col) => [col.key, col]));
+  return `<dl class="record-fields">${Object.entries(row).map(([key, value]) => {
+    const human = key.replaceAll('_', ' ');
+    const col = known.get(key) || {key, label: human.charAt(0).toUpperCase() + human.slice(1)};
+    const label = ctx.index && col.label_ar ? col.label_ar : ctx.label(col.label);
+    return `<div><dt>${h(label)}</dt><dd>${statusCell(value, col, ctx)}</dd></div>`;
+  }).join('')}</dl>`;
+}
+
+export function detailObject(value, ctx, level = 0) {
+  if (value === null || value === undefined) return '—';
+  if (Array.isArray(value)) return value.length ? `<ol class="detail-list">${value.slice(0, 60).map((item) => `<li>${detailObject(item, ctx, level + 1)}</li>`).join('')}</ol>` : '—';
+  if (typeof value !== 'object') return h(ctx.format(value));
+  if (level > 4) return h(JSON.stringify(value));
+  const primitive = Object.fromEntries(Object.entries(value).filter(([, item]) => item === null || typeof item !== 'object'));
+  const nested = Object.entries(value).filter(([, item]) => item && typeof item === 'object');
+  return `${Object.keys(primitive).length ? rowFields(primitive, [], ctx) : ''}${nested.map(([key, item]) => `<details class="detail-block"><summary>${h(ctx.label(key.replaceAll('_', ' ')))}${Array.isArray(item) ? ` · ${h(ctx.format(item.length))}` : ''}</summary>${detailObject(item, ctx, level + 1)}</details>`).join('')}`;
+}
+
