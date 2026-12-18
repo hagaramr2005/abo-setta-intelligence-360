@@ -127,6 +127,9 @@ function explanation(text) {
 export function arabicText(raw) {
   if (raw === null || raw === undefined) return '';
   const text = String(raw);
+  if (/[\u0600-\u06ff]/.test(text) && /\b[A-Z]{2,10}-\d[\w-]*/.test(text)) {
+    return text.split(/(\b[A-Z]{2,10}-\d[\w-]*)/g).map((piece,i)=>i%2?piece:arabicText(piece)).join('');
+  }
   const direct = equivalents[key(text)] ?? equivalents[text];
   if (typeof direct === 'string') return direct;
   if (!/[A-Za-z0-9]/.test(text)) return text;

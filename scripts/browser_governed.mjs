@@ -76,6 +76,7 @@ try {
   const click = (selector) => evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
   const visible = (selector) => until(() => evaluate('Boolean(document.querySelector(' + JSON.stringify(selector) + ')?.getClientRects().length)'), selector);
   const screenshot = async (name) => {
+    await delay(350);
     const result = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(values.output, name + '.png'), Buffer.from(result.data, 'base64'));
   };
@@ -110,9 +111,11 @@ try {
   await send('Emulation.setDeviceMetricsOverride', {width:1440, height:1000, deviceScaleFactor:1, mobile:false});
   const navigation = await send('Page.navigate', {url: base.origin + '/#home'});
   assert.equal(navigation.errorText, undefined, navigation.errorText);
-  await visible('.operation-cover');
+  await visible('.overture');
+  await click('.ledger-fold summary');
   await until(() => evaluate('document.querySelector(".operation-identity img")?.naturalWidth > 0 && document.querySelector(".brand img")?.naturalWidth > 0'), 'Abo Setta logo');
   await visible('.account-lane');
+  await click('.ledger-fold summary');
   await screenshot('home-desktop');
   const qa = {initialTiming: await evaluate('aboTiming'), views: {}, browser: await evaluate('navigator.userAgent')};
   assert.equal(await evaluate('document.documentElement.dir'), 'rtl');
@@ -129,6 +132,10 @@ try {
     return document.querySelector('.lead-value > strong').textContent.includes(new Intl.NumberFormat('ar-EG').format(data.operating_brief.sales.amount)) &&
       document.querySelector('.purchases-lane').textContent.includes(new Intl.NumberFormat('ar-EG').format(data.operating_brief.purchases.amount));
   })()`), true);
+  await click('[data-palette]');
+  await visible('#palette[open]');
+  await click('[data-dismiss]');
+  await click('[data-scope]');
   const storyControl = await evaluate(`(() => {
     const r = document.querySelector('[data-action="more"]').getBoundingClientRect();
     return {x:r.x+r.width/2, y:r.y+r.height/2};
@@ -163,7 +170,7 @@ try {
   await navigate('assistant', '#ask-form');
   await click('[data-action=ask-suggestion]');
   await visible('.chat-turn a');
-  assert.equal(await evaluate('document.querySelector(".chat-turn a").hash'), '#inventory');
+  assert.equal(await evaluate('document.querySelector(".chat-turn > a").hash'), '#inventory');
   await screenshot('assistant-desktop');
   await navigate('decisions', '[data-action=decision-review]');
   await click('[data-action=decision-review]');
@@ -199,8 +206,9 @@ try {
   await click('[data-action=close-drawer]');
   await click('[data-action=language]');
   assert.equal(await evaluate('document.documentElement.dir'), 'ltr');
-  await navigate('home', '.operation-cover');
-  assert.match(await evaluate('document.querySelector(".operation-intro h1").textContent'), /business/i);
+  if (await evaluate('Boolean(document.querySelector(".filters"))')) await click('[data-scope]');
+  await navigate('home', '.overture');
+  assert.match(await evaluate('document.querySelector(".hero-copy h1").textContent'), /business/i);
   await screenshot('home-english');
   await click('[data-action=language]');
   assert.equal(await evaluate('document.documentElement.dir'), 'rtl');
@@ -217,7 +225,32 @@ try {
 
   const routes = ['home','store','catalog','assistant','decisions','executive','sales','finance','customers','suppliers',
     'inventory','forecast','actions','invoice_review','quality','etl','warehouse','reports','engineering','profiling',
-    'taxonomy','representatives','intelligence'];
+    'taxonomy','representatives','intelligence','universe','timeline','dna','leakage','radar','twin','memory','landscape','affinity','predict','experiments'];
+  await navigate('universe','.orbit button');
+  await click('.orbit button');
+  await click('[data-set=isolate]');
+  assert.equal(await evaluate('document.querySelectorAll(".orbit button").length'),0);
+  await click('[data-set=isolate]');
+  await navigate('twin','[data-slider=price]');
+  const beforeTwin = await evaluate('document.querySelector(".studio .big").textContent');
+  await evaluate('document.querySelector("[data-slider=price]").value=20');
+  await evaluate('document.querySelector("[data-slider=price]").dispatchEvent(new Event("input",{bubbles:true}))');
+  assert.notEqual(await evaluate('document.querySelector(".studio .big").textContent'),beforeTwin);
+  await click('[data-set=resetTwin]');
+  await navigate('leakage','.flow');
+  await click('[data-value=steps]');
+  await visible('.waterfall');
+  await navigate('timeline','.ribbon');
+  await click('.ribbon button');
+  await visible('.ribbon .selected');
+  await navigate('landscape','.land button');
+  await click('.land button');
+  await click('[data-set=openDNA]');
+  await visible('.fingerprint');
+  await click('[data-focus]');
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".dock")).display'),'none');
+  await click('[data-focus]');
+  if (await evaluate('Boolean(document.querySelector(".filters"))')) await click('[data-scope]');
   for (const width of [390, 768, 1440]) {
     await send('Emulation.setDeviceMetricsOverride', {width, height:width===390?844:1000, deviceScaleFactor:1, mobile:width===390});
     await delay(300);
@@ -236,6 +269,7 @@ try {
         assert.fail(JSON.stringify({route, width, ...metrics, overflow}));
       }
       assert.ok(metrics.title, route);
+      if(width===1440 && ['universe','twin','landscape','timeline','dna','predict'].includes(route)) await screenshot(route+'-desktop');
       if (route === 'customers' || route === 'inventory') {
         const labels = route === 'customers'
           ? ['عملاء بحاجة إلى متابعة', 'حصة أعلى خمسة عملاء من المبيعات']
@@ -252,7 +286,8 @@ try {
       }
     }
   }
-  await navigate('home', '.operation-cover');
+  if (await evaluate('Boolean(document.querySelector(".filters"))')) await click('[data-scope]');
+  await navigate('home', '.overture');
   await send('Network.setBlockedURLs', {urls:['*/api/v1/view/catalog*']});
   await navigate('catalog', '.data-view .empty [data-action=retry]', true);
   await send('Network.setBlockedURLs', {urls:[]});
@@ -261,11 +296,11 @@ try {
   qa.networkRecovery = true;
   await navigate('executive', '.operation-cover');
   await send('Emulation.setEmulatedMedia', {media:'print'});
-  assert.equal(await evaluate('getComputedStyle(document.querySelector(".sidebar")).display'), 'none');
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".dock")).display'), 'none');
   assert.deepEqual(errors, []);
   qa.finalTiming = await evaluate('aboTiming');
   await writeFile(join(values.output, 'browser-qa.json'), JSON.stringify(qa, null, 2));
-  console.log('Passed workflows and verified 23 routes at 390, 768 and 1440 pixels.');
+  console.log('Passed workflows and verified 34 routes at 390, 768 and 1440 pixels.');
 } catch (error) {
   if (diagnostics.length) console.error(diagnostics.join(''));
   throw error;

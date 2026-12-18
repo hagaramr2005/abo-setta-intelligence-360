@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import access, advanced_views, commerce, operations, semantic, warehouse
+from . import access, advanced_views, commerce, operations, semantic, studio, warehouse
 from .copilot import answer, INTENTS
 from .business import Retail, Scope, eid
 from .views import PAGE_NAMES, Reports, display_page, visible_invoice_rows
@@ -33,7 +33,7 @@ Identifier = Annotated[str, ApiPath(min_length=1, max_length=180, pattern=r"^[^/
 ReviewID = Annotated[str, ApiPath(min_length=24, max_length=24, pattern=r"^[0-9a-f]{24}$")]
 TextFilter = Annotated[str | None, Query(max_length=180)]
 
-app = FastAPI(title="Abo Setta Intelligence 360", version="3.0.0", docs_url=None, redoc_url=None, openapi_url="/api/v1/openapi.json")
+app = FastAPI(title="ABU SITTA OS — The Living Business Intelligence System", version="3.0.0", docs_url=None, redoc_url=None, openapi_url="/api/v1/openapi.json")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
@@ -245,6 +245,23 @@ def governed_report(page, report):
 
 
 def page_output(page, scope, financial_decisions=False):
+    if page in studio.PAGES:
+        ret = reports(Scope() if page in {"memory", "experiments"} else scope)
+        data = {"page": page, "source_loaded": bool(ret.state.get("source_loaded")), "tables": [],
+                "demo_mode": bool(ret.state.get("demo_mode")), "data_version": commerce.version(ret)}
+        if not data["source_loaded"]:
+            return data
+        if page in {"memory", "experiments"}:
+            data["experiments"] = studio.experiments(decision_connection, ret)
+            if page == "memory":
+                with closing(decision_connection()) as conn:
+                    data["events"] = [dict(row) for row in conn.execute(
+                        "SELECT w.state,w.created_at,w.note,w.decision_id,m.subject,m.assumption,m.expected,m.actual,m.proposal "
+                        "FROM decision_workflow w LEFT JOIN studio_notes m USING(fingerprint,decision_id,revision) "
+                        "ORDER BY w.created_at DESC")]
+        else:
+            data.update(studio.content(page, ret))
+        return data
     if page in advanced_views.PAGES:
         ret = reports(scope)
         return {"page": page, "source_loaded": bool(ret.state.get("source_loaded")),
@@ -317,6 +334,8 @@ def copilot(request: Request, scope: Annotated[Scope, Depends(scope_query)], int
             products.sort(key=lambda row: (row["risk"] not in commerce.RISK, -(row["reference_value"] or 0)))
         named = [row for row in products if len(row["name"]) >= 3 and row["name"].casefold() in question.casefold()]
         result["products"] = (named or products)[:4]
+    if question and intent in {"performance", "sales", "forecast", "categories", "receivables", "inventory", "suppliers"}:
+        result["canvas"] = studio.content("assistant", report)
     if intent == "lineage" and (entity or position):
         trace = warehouse.governed_trace(entity, position) if entity and position else None
         if not trace or trace["snapshot"] != result["snapshot"]:
@@ -628,14 +647,25 @@ def decision_connection():
                        "fingerprint TEXT NOT NULL, decision_id TEXT NOT NULL, revision INTEGER NOT NULL, "
                        "state TEXT NOT NULL, note TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL, "
                        "PRIMARY KEY (fingerprint, decision_id, revision))")
+    connection.execute("CREATE TABLE IF NOT EXISTS studio_notes (fingerprint TEXT, decision_id TEXT, revision INTEGER, "
+                       "subject TEXT, assumption TEXT, expected REAL, actual REAL, proposal TEXT, "
+                       "PRIMARY KEY (fingerprint, decision_id, revision))")
+    connection.execute("CREATE TABLE IF NOT EXISTS studio_experiments (id TEXT PRIMARY KEY, payload TEXT, "
+                       "actor TEXT, created TEXT, version TEXT)")
     return connection
+
+
+@app.post("/api/v1/experiments")
+def new_experiment(body: studio.Experiment, request: Request):
+    return studio.write_experiment(decision_connection, reports(Scope()), body, request.state.identity[0])
 
 
 def decision_rows(fingerprint, decision_id=None):
     if not fingerprint or not operations.database_path().is_file():
         return []
     with closing(decision_connection()) as connection:
-        sql = "SELECT * FROM decision_workflow WHERE fingerprint=?"
+        sql = ("SELECT w.*,m.assumption,m.expected,m.actual,m.proposal FROM decision_workflow w "
+               "LEFT JOIN studio_notes m USING(fingerprint,decision_id,revision) WHERE fingerprint=?")
         params = (fingerprint, decision_id) if decision_id else (fingerprint,)
         if decision_id:
             sql += " AND decision_id=?"
@@ -656,7 +686,9 @@ def review_decision(record_id: ReviewID, body: commerce.DecisionReview, request:
     ret = reports(scope)
     if body.data_version != commerce.version(ret):
         raise HTTPException(409, "تغيرت البيانات. حدّث التوصية قبل الحفظ.")
-    if not any(row["id"] == record_id for row in commerce.recommendations(ret, commerce.catalogue(ret), request.state.identity[1] == "owner")):
+    selected = next((row for row in commerce.recommendations(ret, commerce.catalogue(ret), request.state.identity[1] == "owner")
+                     if row["id"] == record_id), None)
+    if not selected:
         raise HTTPException(404, "حالة القرار غير متاحة.")
     fingerprint = ret.state["source_fingerprint"]
     with closing(decision_connection()) as connection, connection:
@@ -669,6 +701,9 @@ def review_decision(record_id: ReviewID, body: commerce.DecisionReview, request:
         timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
         connection.execute("INSERT INTO decision_workflow VALUES (?,?,?,?,?,?,?)",
                            (fingerprint, record_id, revision + 1, body.state, body.note, request.state.identity[0], timestamp))
+        connection.execute("INSERT INTO studio_notes VALUES (?,?,?,?,?,?,?,?)",
+                           (fingerprint, record_id, revision + 1, selected["subject"], body.assumption,
+                            body.expected, body.actual, body.proposal))
     with cache.lock:
         cache.page_views.clear()
     return {"revision": revision + 1, "state": body.state}

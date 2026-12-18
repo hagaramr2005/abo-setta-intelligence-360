@@ -62,7 +62,47 @@ def test_workspaces_semantic_scope_and_query(instance):
     reply = client.get("/api/v1/copilot", params={"question": "إيه المنتجات اللي قربت تخلص؟", "language": "ar"}).json()
     assert reply["intent"] == "inventory" and reply["products"][0]["id"] == "pearl"
     assert client.get("/api/v1/copilot", params={"question": "SELECT credit_cards"}).json()["intent"] is None
+    for question, intent in [("ليه الأرباح قلت؟", "performance"), ("توقع المبيعات", "forecast"),
+                             ("مين عليه فلوس؟", "receivables"), ("how much will we sell next week", "forecast")]:
+        reply = client.get("/api/v1/copilot", params={"question": question}).json()
+        assert reply["intent"] == intent
+        assert "invoices" not in reply["canvas"]
+        for row in reply["canvas"]["history"]:
+            assert sum(group["sales"] for group in row["branches"].values()) == pytest.approx(row["sales"])
     assert client.get("/api/v1/openapi.json").json()["info"]["version"] == "3.0.0"
+
+
+def test_studio_scope_experiments_and_memory(instance):
+    from uuid import uuid4
+    from backend.studio import PAGES, baskets, retention
+    client, _, _, _ = instance
+    for page in PAGES:
+        response = client.get(f"/api/v1/view/{page}")
+        assert response.status_code == 200 and response.json()["source_loaded"]
+    model = client.get("/api/v1/view/dna?product=pearl").json()
+    assert model["summary"]["sales"] == 54 and model["summary"]["costs"]["gross_profit"] is None
+    assert len(model["products"]) == 1 and not model["product_forecasts"]
+    assert not model["rules"]
+    lines = [{"product_key": key, "quantity": 1} for key in ["a", "a", "b"]]
+    rules = baskets([{"lines": lines}, {"lines": lines}, {"lines": lines[:1]}])["rules"]
+    assert len(rules) == 1 and rules[0]["count"] == 2 and rules[0]["forward"] == 2/3
+    assert rules[0]["reverse"] == 1
+    assert retention([]) is None
+    payload = {"key": str(uuid4()), "version": model["data_version"], "name": "Price test",
+               "kind": "price", "assumption": "Compare sales", "start": "2026-01-04",
+               "days": 7, "target": 12, "product": "pearl"}
+    assert client.post("/api/v1/experiments", json={**payload, "version": "old"}).status_code == 409
+    for _ in range(2):
+        assert client.post("/api/v1/experiments", json=payload).status_code == 200
+    assert client.post("/api/v1/experiments", json={**payload, "days": 9}).status_code == 409
+    log = client.get("/api/v1/view/experiments").json()["experiments"]
+    assert len(log) == 1 and log[0]["during"]["sales"] == 54 and log[0]["before"]["sales"] is None
+    decision = client.get("/api/v1/view/decisions").json()["decisions"][0]
+    review = {"expected_revision": 0, "state": "under_review", "note": "check stock", "confirmed": True,
+              "data_version": model["data_version"], "proposal": "recount", "expected": 24, "actual": 12}
+    assert client.post("/api/v1/decisions/" + decision["id"], json=review).status_code == 200
+    event = client.get("/api/v1/view/memory").json()["events"][0]
+    assert event["proposal"] == "recount" and event["expected"] == 24 and event["actual"] == 12
 
 
 def test_workspace_separates_documents_and_excludes_unreconciled_lines(instance):

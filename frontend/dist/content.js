@@ -1,6 +1,21 @@
 import { arabicText } from './arabic.js?v=20261218-ids';
 
+export const studioPages = [
+  ['universe','globe','Business universe','عالم التجارة'],
+  ['timeline','clock','Time machine','رحلة الزمن'],
+  ['dna','basket','Product DNA','بصمة الصنف'],
+  ['leakage','finance','Profit investigation','مسارات الربح'],
+  ['radar','trend','Opportunity radar','رادار الفرص'],
+  ['twin','filter','Digital twin','محاكي التجارة'],
+  ['memory','reports','Decision memory','ذاكرة القرارات'],
+  ['landscape','inventory','Inventory landscape','خريطة المخزون'],
+  ['affinity','lines','Basket connections','علاقات السلة'],
+  ['predict','forecast','Prediction studio','مختبر التنبؤ'],
+  ['experiments','bolt','Experiments','معمل التجارب'],
+].map(([key, icon, en, ar]) => ({ key, icon, name:[en, ar], group:'studio', description:['',''] }));
+
 export const pages = [
+  ...studioPages,
   { key: 'home', icon: 'dashboard', group: 'overview', name: ['Business briefing', 'الرئيسية'], description: ['', ''] },
   { key: 'store', icon: 'inventory', group: 'overview', name: ['Your store', 'خريطة المتجر'], description: ['Explore real departments and recorded inventory.', 'تصفّح الفئات الفعلية وحالة أرصدتها المسجّلة.'] },
   { key: 'catalog', icon: 'basket', group: 'overview', name: ['Product intelligence', 'كتالوج الأصناف'], description: ['Explore catalog items, recorded sales and stock.', 'تصفّح الأصناف ومبيعاتها المرتبطة وأرصدتها.'] },

@@ -112,6 +112,8 @@ def allowed(path, method, role):
                 or endpoint in {"lineage", "warehouse", "etl", "quality", "openapi.json", "docs"}
                 or endpoint == "detail" and page == "issues")
     if role == "analyst":
+        if page in {"memory", "experiments"}:
+            return False
         return method == "GET" and (endpoint in {"metrics", "copilot", "workspace", "reports"}
                                      and page not in TECHNICAL | {"decisions"}
                                      or endpoint in {"view", "export"} and page not in TECHNICAL | {"decisions", "invoice_review"}

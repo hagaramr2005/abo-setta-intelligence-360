@@ -1,8 +1,9 @@
-import { escapeHtml as h, pages } from './content.js';
+import { escapeHtml as h, pages, studioPages } from './content.js';
+import { studioView } from './studio.js';
 import { icon } from './icons.js';
 import { governanceControls } from './governance.js';
-import { reviewFilter } from './invoice_review.js?v=20261218-ids';
-import { bilingual, renderCommerce, workspace } from './commerce.js?v=20261218-ids';
+import { reviewFilter } from './invoice_review.js?v=os1';
+import { bilingual, renderCommerce, workspace } from './commerce.js?v=os1';
 import { aboSettaLogo } from './assets.js';
 import { amount, operatingWorkspace } from './operations_workspace.js?v=20261218-brand';
 
@@ -11,34 +12,52 @@ const optionFilters = [
   ['supplier', 'suppliers'], ['representative', 'representatives'], ['status', 'statuses'],
 ];
 const navigationGroups = [
+  ['studio', studioPages.map(page => page.key)],
   ['work', ['home', 'executive', 'decisions', 'assistant']],
   ['trade', ['sales', 'finance', 'suppliers', 'customers', 'inventory', 'store', 'catalog', 'representatives', 'forecast', 'intelligence', 'actions']],
   ['governance', ['invoice_review', 'quality', 'taxonomy', 'reports', 'engineering', 'profiling', 'etl', 'warehouse']],
 ];
-const rolePages = {manager: ['store', 'catalog', 'decisions', 'inventory', 'actions', 'taxonomy'], technical: ['quality','etl','warehouse','engineering','profiling'], analyst: pages.map(page => page.key).filter(key => !['decisions','invoice_review','quality','etl','warehouse','engineering','profiling'].includes(key))};
+const rolePages = {manager: ['store', 'catalog', 'decisions', 'inventory', 'actions', 'taxonomy'], technical: ['quality','etl','warehouse','engineering','profiling'], analyst: pages.map(page => page.key).filter(key => !['decisions','invoice_review','quality','etl','warehouse','engineering','profiling','memory','experiments'].includes(key))};
 export const canOpen = (role, key) => !rolePages[role] || rolePages[role].includes(key);
 const operational = new Set(['quality', 'etl', 'warehouse', 'engineering', 'profiling', 'invoice_review']);
 
 export function renderShell(state, ctx) {
   const t = ctx.translate;
-  const name = state.page.name[ctx.index];
   const selection = state.meta?.source_loaded ?? state.data?.source_loaded;
   const status = state.error ? 'unavailable' : selection === true ? 'connected' : selection === false ? 'unconnected' : 'connecting';
-  return `<div class="shell">
-    <aside class="sidebar${state.menu ? ' show' : ''}" id="sidebar">
-      <a class="brand" href="#${state.defaultPage || 'home'}">${aboSettaLogo()}<span class="brand-names"><strong>${h(bilingual(ctx, 'Abo Setta', 'أبو ستة'))}</strong><small>${h(bilingual(ctx, 'Retail Intelligence 360', 'ذكاء التجزئة ٣٦٠'))}</small></span></a>
-      <nav class="sidebar-nav" aria-label="${h(t('navigation'))}">${navigationGroups.map(([group, keys]) => {
-        const entries = keys.map(key => pages.find(page => page.key === key)).filter(page => page && canOpen(state.session?.role, page.key));
-        return entries.length ? `<div class="nav-group"><h2>${h(t(group))}</h2>${entries.map((page) => `<a href="#${page.key}" data-page="${page.key}"${page.key === state.page.key ? ' aria-current="page"' : ''}>${icon(page.icon)}<span>${h(page.name[ctx.index])}</span>${page.key === state.page.key ? `<span class="nav-active">${icon('chevron', 12)}</span>` : ''}</a>`).join('')}</div>` : '';
-      }).join('')}</nav>
-      <div class="sidebar-footer">${h(t('companyServices'))}</div>
-    </aside>
-    <button class="mobile-shade${state.menu ? ' show' : ''}" data-action="menu" aria-label="${h(t('close'))}"></button>
+  const ar = ctx.index;
+  const permitted = key => canOpen(state.session?.role, key);
+  const link = (key, label, symbol) => {
+    const page = pages.find(item => item.key === key);
+    if (!page || !permitted(key)) return '';
+    return `<a href="#${key}" data-page="${key}" ${state.page.key === key ? 'aria-current="page"' : ''}>${icon(symbol || page.icon,19)}<span>${h(label || page.name[ar])}</span></a>`;
+  };
+  const pins = state.pins || [];
+  const shortcuts = [...new Set([state.defaultPage || 'home', ...pins,'universe','timeline','twin','assistant','inventory','catalog','etl','warehouse','engineering','profiling'])].filter(permitted).slice(0,5);
+  const sections = navigationGroups.map(([group, keys]) => {
+    const entries = keys.filter(permitted).map(key => {
+      const page = pages.find(p => p.key === key);
+      const pinned = pins.includes(key);
+      return `<div class="command-row" data-searchable="${h(page.name.join(' ')+' '+key)}">${link(key)}<button data-pin="${key}" aria-pressed="${pinned}" aria-label="${ar?'تثبيت':'Pin'} ${h(page.name[ar])}">${pinned?'★':'☆'}</button></div>`;
+    });
+    return entries.length ? `<section><h3>${group === 'studio' ? (ar?'مساحات الاستكشاف':'Studios') : h(t(group))}</h3>${entries.join('')}</section>` : '';
+  }).join('');
+  const filterable = !operational.has(state.page.key) && !['memory','experiments'].includes(state.page.key);
+  return `<div class="shell" data-route="${state.page.key}">
     <div class="surface">
-      <header class="topbar"><div class="topbar-left"><button type="button" class="icon-button menu-button" data-action="menu" aria-expanded="${state.menu}" aria-controls="sidebar" aria-label="${h(t('menu'))}">${icon('menu', 21)}</button><div class="breadcrumb"><span>${h(t('workspace'))}</span>${icon('chevron', 13)}<strong>${h(name)}</strong></div></div>
-      <div class="topbar-actions"><button type="button" class="button subtle small lang-button" data-action="language">${h(bilingual(ctx, 'العربية', 'الواجهة الإنجليزية'))}</button>${state.session?.required ? `<button type="button" class="button subtle small" data-action="logout">${h(bilingual(ctx, 'Sign out', 'خروج'))}</button>` : ''}<span class="source-state ${status}" title="${h(t('sourceFoot'))}"><i></i>${h(t(status))}</span></div></header>
+      <header class="mast">
+        <a class="brand" href="#${state.defaultPage || 'home'}">${aboSettaLogo()}<span class="brand-names"><strong>${ar?'أبو ستة':'ABU SITTA OS'}</strong><small>${ar?'نظام ذكاء الأعمال الحيّ':'The Living Business Intelligence System'}</small></span></a>
+        <button class="palette-key" data-palette aria-label="${ar?'بحث وتنقل':'Search and navigate'}">${icon('search',18)}<span>${ar?'ابحث عن مساحة أو تقرير':'Find a space or report'}</span><kbd>/</kbd></button>
+        <div class="tools"><span class="source-state ${status}" title="${h(t('sourceFoot'))}"><i></i>${h(t(status))}</span>
+        ${filterable?`<button data-scope aria-expanded="${!!state.scopeOpen}">${icon('filter',17)}<span>${ar?'تصفية':'Filters'}${Object.values(state.filters).filter(Boolean).length?' •':''}</span></button>`:''}
+        <button data-action="language" class="lang-button">${icon('globe',16)} ${ar?'الإنجليزية':'العربية'}</button>
+        ${state.session?.required ? `<button data-action="logout">${ar?'خروج':'Sign out'}</button>` : ''}</div>
+      </header>
       <main class="main" id="main" tabindex="-1">${renderMain(state, ctx)}</main>
     </div>
+    <nav class="dock" aria-label="${h(t('navigation'))}">${shortcuts.map(key=>link(key,key==='home'?(ar?'الرئيسية':'Home'):null)).join('')}<button data-palette>${icon('dashboard',18)}<span>${ar?'كل المساحات':'All spaces'}</span></button></nav>
+    <dialog id="palette" aria-label="${ar?'كل المساحات':'All spaces'}"><div class="find">${icon('search')}<input type="search" placeholder="${ar?'ابحث في المساحات والتقارير':'Search spaces and reports'}" aria-label="${ar?'بحث':'Search'}"><button data-dismiss aria-label="${h(t('close'))}">${icon('close')}</button></div>
+    <div class="choices">${sections}</div><p>${ar?'ثبّت بالنجمة حتى أربع مساحات في الشريط العائم.':'Star up to four spaces to pin them to your dock.'}</p></dialog>
   </div>`;
 }
 
@@ -242,6 +261,7 @@ function body(state, ctx) {
   if (state.error) return `<section class="card empty">${icon('actions', 27)}<h2>${h(t('error'))}</h2><p>${h(t('errorText'))}</p><button class="button primary" data-action="retry">${h(t('retry'))}</button></section>`;
   if (!state.data) return `<section class="card empty loading" aria-busy="true" role="status"><span class="spinner"></span><p>${h(t('loading'))}</p></section>`;
   if (!state.data.source_loaded && !operational.has(state.page.key)) return `<section class="card empty">${icon('warehouse', 27)}<h2>${h(t('blocked'))}</h2><p>${h(t('blockedText'))}</p><a class="button primary" href="#etl">${h(pages.find(({key}) => key === 'etl').name[ctx.index])}</a></section>`;
+  if (studioPages.some(page => page.key === state.page.key)) return studioView(state, ctx);
   if (workspace.has(state.page.key)) return renderCommerce(state, ctx);
   const { kpis = [], charts = [], tables = [], notes = [] } = state.data;
   const executive = state.page.key === 'executive';
@@ -263,10 +283,16 @@ function copilotPanel(ctx) {
   return `<section class="card copilot-panel"><div><h2>${ctx.index ? 'المساعد التنفيذي' : 'Executive Copilot'}</h2><p>${ctx.index ? 'مساعد قائم على الأدلة والقواعد دون نموذج لغوي' : 'Offline evidence assistant · deterministic analytics, not generative AI'}</p></div><div class="copilot-controls"><label class="field"><span>${ctx.index ? 'اختر سؤالا' : 'Choose a question'}</span><select id="copilot-intent">${options.map(([key,en,ar])=>`<option value="${key}">${h(ctx.index ? ar : en)}</option>`).join('')}</select></label><button class="button primary" data-action="copilot">${ctx.index ? 'عرض الأدلة' : 'Show evidence'}</button></div><div id="copilot-lineage" class="governance-links" hidden><label class="field"><span>${ctx.index ? 'اسم جدول المستودع' : 'Warehouse table name'}</span><input id="copilot-entity" maxlength="180" placeholder="الفواتير"></label><label class="field"><span>${ctx.index ? 'موضع المصدر' : 'Source position'}</span><input id="copilot-position" maxlength="180" placeholder="0"></label></div><div id="copilot-result" aria-live="polite"></div></section>`;
 }
 
+function relatedSpace(state,ctx) {
+  const key = ({inventory:'landscape',catalog:'dna',finance:'leakage',sales:'timeline',forecast:'predict',decisions:'memory'})[state.page.key];
+  const page = pages.find(item => item.key === key);
+  return page && canOpen(state.session.role,key) ? `<a class="button primary" href="#${key}">${icon(page.icon)} ${h(page.name[ctx.index])}</a>` : '';
+}
+
 export function renderMain(state, ctx) {
   const name = state.page.name[ctx.index];
-  return `${(state.meta?.demo_mode || state.data?.demo_mode) ? `<div class="demo-banner" role="status">وضع العرض التجريبي · بيانات اصطناعية فقط</div>` : ""}${state.page.key === "home" && state.data?.source_loaded && !state.error ? "" : `<div class="page-top"><div><h1>${h(name)}</h1><p>${h(state.page.description[ctx.index])}</p></div><div class="page-actions">${actions(state, ctx)}</div></div>`}
-    ${filterPanel(state, ctx)}${state.stale ? `<p class="stale-notice" role="status">${h(bilingual(ctx, 'Showing the last loaded snapshot. Service connection will be checked again.', 'دي آخر لقطة اتحملت. هنعيد التحقق من الاتصال بالخدمة.'))}</p>` : ""}<div class="data-view" aria-busy="${state.loading}">${body(state, ctx)}</div>`;
+  return `${(state.meta?.demo_mode || state.data?.demo_mode) ? `<div class="demo-banner" role="status">وضع العرض التجريبي · بيانات اصطناعية فقط</div>` : ""}${state.page.key === "home" && state.data?.source_loaded && !state.error ? "" : `<div class="page-top"><div><h1>${h(name)}</h1><p>${h(state.page.description[ctx.index])}</p></div><div class="page-actions">${relatedSpace(state,ctx)}${studioPages.some(p=>p.key===state.page.key)?`<button class="button secondary" data-focus>${state.focusMode?(ctx.index?'خروج من التركيز':'Exit focus'):(ctx.index?'ملء الشاشة':'Full canvas')}</button>`:''}${actions(state, ctx)}</div></div>`}
+    ${state.scopeOpen && !['memory','experiments'].includes(state.page.key) ? filterPanel(state, ctx) : ''}${state.stale ? `<p class="stale-notice" role="status">${h(bilingual(ctx, 'Showing the last loaded snapshot. Service connection will be checked again.', 'دي آخر لقطة اتحملت. هنعيد التحقق من الاتصال بالخدمة.'))}</p>` : ""}<div class="data-view" aria-busy="${state.loading}">${body(state, ctx)}</div>`;
 }
 
 export function rowFields(row, columns, ctx) {

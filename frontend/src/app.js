@@ -1,11 +1,12 @@
+import {connectStudio} from './interaction.js';
 import { request } from './api.js';
-import { escapeHtml as h, locale, pages } from './content.js?v=20261218-ids';
+import { escapeHtml as h, locale, pages } from './content.js?v=os1';
 import { icon } from './icons.js';
-import { bilingual, catalogResults, conversation, decisionForm, pageLink } from './commerce.js?v=20261218-ids';
-import { arabicText, keepArabic, westernDigits } from './arabic.js?v=20261218-ids';
-import { reviewLinkComponents, reviewLinkForm, reviewLinkPayload, reviewLinkRole } from './invoice_review.js?v=20261218-ids';
+import { bilingual, catalogResults, conversation, decisionForm, pageLink } from './commerce.js?v=os1';
+import { arabicText, keepArabic, westernDigits } from './arabic.js?v=os1';
+import { reviewLinkComponents, reviewLinkForm, reviewLinkPayload, reviewLinkRole } from './invoice_review.js?v=os1';
 import { heatmap, local, operationForm, operationPayload, profileEvidence, rowOperation, subcategoryOptions } from './governance.js';
-import { canOpen, detailObject, fieldHeading, fieldLabel, fieldText, fieldValue, identifierField, queryString, renderMain, renderShell, rowFields, statusCell, tableData, tableViewState } from './views.js?v=20261218-ids';
+import { canOpen, detailObject, fieldHeading, fieldLabel, fieldText, fieldValue, identifierField, queryString, renderMain, renderShell, rowFields, statusCell, tableData, tableViewState } from './views.js?v=os1';
 
 const app = document.querySelector('#app');
 const drawer = document.querySelector('#drawer');
@@ -28,7 +29,7 @@ function writeFilters() {
 
 const state = {
   language: localStorage.getItem('abo-language') === 'en' ? 'en' : 'ar', page: currentPage(), data: null, meta: null, filters: urlFilters(), tableState: {},
-  more: false, menu: false, loading: true, error: false, mutating: false, printRequested: false, comparison: [],
+  more: false, loading: true, error: false, mutating: false, printRequested: false, comparison: [],
 };
 let controller;
 let drawerRequest;
@@ -48,9 +49,13 @@ function render() {
   document.documentElement.classList.toggle('presentation-mode', Boolean(state.presentation));
   document.documentElement.lang = state.language;
   document.documentElement.dir = context().index ? 'rtl' : 'ltr';
-  document.title = `${state.page.name[context().index]} · ${bilingual(context(), 'Abo Setta Retail Intelligence', 'أبو ستة لذكاء التجزئة ٣٦٠')}`;
+  document.title = `${state.page.name[context().index]} · ${bilingual(context(), 'ABU SITTA OS — The Living Business Intelligence System', 'أبو ستة · نظام ذكاء الأعمال الحيّ')}`;
   document.querySelector('#skip-link').textContent = tr('skip');
-  app.innerHTML = state.session?.required && !state.session.role ? loginForm() : renderShell(state, context());
+  const update = () => { app.innerHTML = state.session?.required && !state.session.role ? loginForm() : renderShell(state, context()); };
+  if (state.transition && !state.loading && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    state.transition = false;
+    return document.startViewTransition(update).updateCallbackDone;
+  } else update();
 }
 
 function renderView() {
@@ -98,7 +103,8 @@ async function reload(refreshMeta = false) {
   else if (state.data?.page === state.page.key) state.stale = true;
   else { state.data = null; state.error = true; }
   state.loading = false;
-  render();
+  await render();
+  if (task.signal.aborted) return;
   if (state.pendingTable) {
     const pending = state.pendingTable;
     state.pendingTable = null;
@@ -121,13 +127,6 @@ function showToast(message, bad = false) {
 function renderTableContents(index) {
   const slot = document.querySelector(`#table-data-${index}`);
   if (slot) slot.innerHTML = tableData(state.data.tables[index], index, tableViewState(state, index), context());
-}
-
-function toggleMenu() {
-  state.menu = !state.menu;
-  app.querySelector('.sidebar').classList.toggle('show', state.menu);
-  app.querySelector('.mobile-shade').classList.toggle('show', state.menu);
-  app.querySelector('.menu-button').setAttribute('aria-expanded', String(state.menu));
 }
 
 function jumpToTable(table) {
@@ -335,7 +334,6 @@ async function command(action, element) {
     if (table?.exportable !== false && table) exportArabicTable(table);
     return;
   }
-  if (action === 'menu') toggleMenu();
   if (action === 'more') {
     state.more = !state.more;
     renderView();
@@ -370,7 +368,6 @@ function onClick(event) {
   const data = element.dataset;
   if (data.action) { if (element.tagName === 'A') event.preventDefault(); void command(data.action, element); return; }
   if (data.page && data.page === state.page.key) {
-    if (state.menu) toggleMenu();
     if (location.hash !== `#${data.page}`) location.hash = data.page;
   }
   if (data.kpi !== undefined) showKpi(Number(data.kpi));
@@ -410,6 +407,7 @@ app.addEventListener('load', event => {
 function navigate(page, filters = state.filters, evidence = null) {
   if (!canOpen(state.session?.role, page)) return;
   state.filters = filters;
+  if (Object.values(filters).some(Boolean)) state.scopeOpen = true;
   state.pendingTable = evidence;
   state.tableState = {};
   writeFilters();
@@ -493,6 +491,7 @@ const workspaceActions = {
     state.data = state.meta = null;
     state.session.role = null;
     state.chat = [];
+    state.studio = {};
     render();
   },
   'story-prev': () => swipeStory(-1),
@@ -525,7 +524,7 @@ const workspaceActions = {
       category: ctx.index ? row.category_ar : row.category, sku: row.sku, quantity: row.quantity,
       sales: ctx.format(row.sales, 'EGP'), stock_days: row.coverage_days, reorder_quantity: row.reorder_quantity,
       reference_value: ctx.format(row.reference_value, 'EGP'), snapshot_date: ctx.date(row.snapshot_date)
-    }, ctx) + `<div class="editorial-actions">${pageLink('inventory', bilingual(ctx, 'Open stock evidence', 'افتح سجلات المخزون'), `data-action="product-stock" data-product="${h(row.id)}"`)}
+    }, ctx) + `<div class="editorial-actions">${canOpen(state.session?.role,'dna')?`<button class="button secondary" data-set="openDNA" data-value="${h(row.id)}">${ctx.index?'بصمة الصنف':'Product DNA'}</button>`:''}${pageLink('inventory', bilingual(ctx, 'Open stock evidence', 'افتح سجلات المخزون'), `data-action="product-stock" data-product="${h(row.id)}"`)}
     ${canOpen(state.session?.role, 'sales') ? pageLink('sales', bilingual(ctx, 'Open linked transactions', 'افتح معاملات الصنف'), `data-action="product-sales" data-product="${h(row.id)}"`) : ''}</div>`);
   },
   'product-stock': (button) => navigate('inventory', {...state.filters, product: button.dataset.product}, 'stock'),
@@ -619,6 +618,8 @@ drawer.addEventListener('submit', (event) => {
     const fields = new FormData(event.target);
     void mutate(scoped(`/api/v1/decisions/${encodeURIComponent(id)}`), {
       state: fields.get('state'), note: fields.get('note'), confirmed: true,
+      assumption: fields.get('assumption') || '', proposal: fields.get('proposal') || '',
+      expected: fields.get('expected') || null, actual: fields.get('actual') || null,
       expected_revision: Number(event.target.dataset.revision), data_version: state.data.data_version,
     }, 'operationsSaved');
   }
@@ -717,10 +718,6 @@ app.addEventListener('input', (event) => {
 
 app.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && state.presentation) void command('presentation');
-  if (event.key === 'Escape' && state.menu) {
-    toggleMenu();
-    app.querySelector('.menu-button')?.focus();
-  }
   const point = event.target.closest('.plot-hot');
   if (point && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault();
@@ -759,12 +756,13 @@ window.addEventListener('hashchange', () => {
   if (next === state.page) return;
   if (drawer.open) drawer.close();
   state.page = next;
+  if(next.key!=='timeline') delete state.studio.point;
   state.stale = false;
   state.catalogPage = 0;
-  state.menu = false;
   state.data = null;
   state.tableState = {};
   window.scrollTo(0, 0);
+  state.transition = true;
   void reload().then(() => app.querySelector('#main')?.focus({ preventScroll: true }));
 });
 
@@ -781,6 +779,7 @@ for (const root of [app, drawer]) {
   root.addEventListener('input', clearValidation);
   root.addEventListener('change', clearValidation);
 }
+connectStudio(app,drawer,state,render,renderView,reload,navigate);
 keepArabic(app, drawer, notice);
 
 void bootstrap();

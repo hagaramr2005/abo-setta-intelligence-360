@@ -1,6 +1,7 @@
 """Scoped retail workspaces backed by the reporting model."""
 
 from collections import defaultdict
+from functools import lru_cache
 from hashlib import sha256
 from typing import Literal
 
@@ -23,6 +24,10 @@ class DecisionReview(BaseModel):
     confirmed: Literal[True]
     expected_revision: int = Field(ge=0)
     data_version: str = Field(min_length=3, max_length=300)
+    assumption: str = Field(default="", max_length=500)
+    proposal: str = Field(default="", max_length=500)
+    expected: float | None = Field(default=None, allow_inf_nan=False)
+    actual: float | None = Field(default=None, allow_inf_nan=False)
 
 
 def version(report):
@@ -187,6 +192,8 @@ def content(page, report, financial=False):
               "start": report.scope.start or report.retail.first, "end": report.scope.end or report.retail.last,
               "summary": {"orders": len(report.sales), "departments": len(groups), "products": len(products)}}
     if page == "home":
+        from .studio import history
+        result["history"] = history(report)
         result["operating_brief"] = report.operating_brief()
         result["recent"] = sorted(report.sales, key=lambda row: (str(row["date"]), row["id"]), reverse=True)[:3]
         result["recent"] = [{key: row[key] for key in ("id", "number", "date", "net")} for row in result["recent"]]
@@ -204,17 +211,42 @@ def content(page, report, financial=False):
 
 
 QUESTIONS = (
+    ("performance", ("ربح", "ارباح", "أرباح", "هامش", "بتكسب", "profit", "margin", "business health")),
+    ("forecast", ("توقع", "تنبؤ", "forecast", "demand")),
     ("inventory", ("بضاع", "تخلص", "متجمد", "مخزون", "اشتري", "عروض", "replenish", "stock", "discount", "dead stock")),
     ("suppliers", ("ميزاني", "مورد", "توريد", "supplier", "budget", "purchase")),
     ("receivables", ("تحصيل", "مديوني", "رصيد عم", "receivable", "collection")),
     ("categories", ("اكتر منتج", "أكتر منتج", "أكثر منتج", "فئ", "top product", "category", "best seller")),
     ("sales", ("مبيع", "قلت", "زادت", "sales", "revenue", "growth")),
-    ("performance", ("ربح", "بتكسب", "profit", "margin", "business health")),
-    ("forecast", ("توقع", "forecast", "demand")),
     ("quality", ("جودة", "data quality")),
 )
 
 
+@lru_cache(maxsize=1)
+def question_index():
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
+    examples = {
+        "performance": ["مكسب المحل راح فين", "المكسب قل ليه", "are we making money"],
+        "forecast": ["هنبيع كام الشهر الجاي", "إيه المنتظر الأسبوع الجاي", "how much will we sell next week"],
+        "inventory": ["ايه اللي قرب ينفد", "إيه اللي ناقص في المخزن", "what is running low"],
+        "receivables": ["مين عليه فلوس", "مين لسه مدفعش", "who owes us money"],
+        "categories": ["ايه اللي بيتباع كتير", "which items sell most"],
+        "sales": ["بعنا بكام", "البيع قل ليه", "how much did we sell"],
+        "suppliers": ["اشترينا من مين", "who did we buy from"],
+    }
+    phrases = [(label, phrase) for label, values in examples.items() for phrase in values]
+    index = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5))
+    matrix = index.fit_transform([normalized(phrase) for _, phrase in phrases])
+    return index, matrix, [label for label, _ in phrases]
+
+
 def question_intent(question):
     term = normalized(question)
-    return next((intent for intent, words in QUESTIONS if any(token in term for token in words)), None)
+    for intent, words in QUESTIONS:
+        if any(token in term for token in words):
+            return intent
+    index, matrix, labels = question_index()
+    scores = (matrix @ index.transform([term]).T).toarray().ravel()
+    best = int(scores.argmax())
+    return labels[best] if scores[best] >= 0.62 else None

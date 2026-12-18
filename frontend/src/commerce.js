@@ -3,6 +3,8 @@ import { icon } from './icons.js';
 import { coverAssets } from './assets.js';
 import { amount, dateText, operatingWorkspace } from './operations_workspace.js?v=20261218-brand';
 
+import {front, investigation} from './studio.js';
+
 export const workspace = new Set(['home', 'store', 'catalog', 'decisions', 'assistant']);
 export const bilingual = (ctx, en, ar) => ctx.index ? ar : en;
 const pair = (ctx, value) => value?.[ctx.index] || '';
@@ -32,7 +34,7 @@ function stories(state, ctx) {
 
 function home(state, ctx) {
   const data = state.data;
-  return `${operatingWorkspace(state, ctx)}
+  return `${front(state,ctx)}<details class="ledger-fold"><summary>${ctx.index?'العمليات والفروع والأرصدة':'Operations, branches and balances'}</summary>${operatingWorkspace(state, ctx)}</details>
   <section class="workspace-activity"><div class="commerce-heading"><h2>${h(bilingual(ctx, 'Recently recorded customer invoices', 'آخر فواتير العملاء المسجّلة'))}</h2>${pageLink('sales', bilingual(ctx, 'All sales', 'كل المبيعات'))}</div>
     <ul class="activity-list">${data.recent.map(row => `<li><button class="activity-row" data-action="invoice-evidence" data-id="${h(row.id)}"><span><bdi dir="ltr" data-record-code>${h(row.number)}</bdi><small>${dateText(ctx, row.date)}</small></span><strong>${amount(ctx, row.net)}</strong>${icon('arrow', 16)}</button></li>`).join('')}</ul></section>
   <details class="workspace-fold"><summary>${h(bilingual(ctx, 'Business observations', 'قراءة أعمق في بيانات التجارة'))}</summary>${stories(state, ctx)}</details>`;
@@ -98,7 +100,10 @@ function decisions(state, ctx) {
   const rows = state.data.decisions;
   const limit = state.decisionLimit || 12;
   return `<section class="commerce-section"><div class="commerce-heading"><h2>${h(bilingual(ctx, 'Proposed business decisions', 'قرارات العمل المقترحة'))}</h2><span>${ctx.format(rows.length)}</span></div>
-    <div class="product-grid">${rows.slice(0, limit).map(row => `<article class="product-card"><small>${h(ctx.label(row.kind))} · ${h(pair(ctx, decisionNames[row.state || "pending"]))}</small><h3>${h(ctx.label(row.subject))}</h3><p>${h(pair(ctx, row.action))}</p>
+    <div class="decision-stream">${rows.slice(0, limit).map(row => `<article class="product-card"><small>${h(ctx.label(row.kind))} · ${h(pair(ctx, decisionNames[row.state || "pending"]))}</small><h3>${h(ctx.label(row.subject))}</h3><p>${h(pair(ctx, row.action))}</p>
+    <p>${h(row.evidence?ctx.label(row.evidence):bilingual(ctx,'Recorded units','الرصيد المسجل')+' · '+ctx.format(row.quantity))}</p>
+    <small>${h(bilingual(ctx,'Potential impact','الأثر المحتمل'))} · ${row.reference_value>0?ctx.format(row.reference_value,'EGP')+' '+bilingual(ctx,'exposed','قيمة معرّضة'):bilingual(ctx,'Unquantified','غير قابل للتقدير')} · ${bilingual(ctx,'Confidence: review needed','الثقة محدودة لحين التحقق')}</small>
+    <p>${h(pair(ctx,row.uncertainty))}</p>
     <button class="button secondary" data-action="decision-review" data-id="${h(row.id)}">${h(bilingual(ctx, 'Review decision', 'راجع القرار'))} ${icon('arrow', 16)}</button></article>`).join('')}</div>
     ${!rows.length ? `<p>${h(ctx.translate('noRows'))}</p>` : ''}
     ${rows.length > limit ? `<button class="button secondary" data-action="decisions-more">${h(bilingual(ctx, 'Show more decisions', 'عرض قرارات أكثر'))}</button>` : ''}</section>`;
@@ -119,6 +124,10 @@ export function decisionForm(row, events, ctx, canEdit) {
     ${canEdit && options.length ? `<form class="drawer-form" data-form="decision" data-id="${h(row.id)}" data-revision="${latest?.revision || 0}">
     <label class="field"><span>${h(t('Next state','الحالة التالية'))}</span><select name="state" required>${options.map(key => `<option value="${key}">${h(pair(ctx, decisionNames[key]))}</option>`).join('')}</select></label>
     <label class="field"><span>${h(t('Reason for this decision','سبب القرار'))}</span><textarea name="note" required minlength="4" maxlength="500"></textarea></label>
+    <label class="field">${t('Revised action','تعديل الإجراء')}<input name="proposal" maxlength="500" value="${h(latest?.proposal||'')}"></label>
+    <label class="field">${t('Assumptions','الافتراضات')}<input name="assumption" maxlength="500" value="${h(latest?.assumption||'')}"></label>
+    <label class="field">${t('Expected impact in EGP','الأثر المتوقع بالجنيه')}<input name="expected" type="number" step="any" value="${h(latest?.expected)}"></label>
+    <label class="field">${t('Observed impact in EGP','النتيجة المرصودة بالجنيه')}<input name="actual" type="number" step="any" value="${h(latest?.actual)}"></label>
     <label><input type="checkbox" required> ${h(t('Confirm saving this decision to the audit history','أؤكد حفظ القرار في سجل المراجعة'))}</label>
     <button class="button primary" type="submit">${h(t('Save decision','احفظ القرار'))}</button></form>` : ''}`;
 }
@@ -137,6 +146,7 @@ function assistant(state, ctx) {
 export function conversation(state, ctx) {
   return (state.chat || []).map(({question, result, error, filters}) => `<article class="chat-turn"><p class="chat-question">${h(ctx.label(question))}</p>
     <p>${h(error ? ctx.translate('errorText') : result?.answer || ctx.translate('loading'))}</p>
+    ${investigation(result,ctx)}
     ${result?.freshness ? `<small>${h(dateRange(ctx, result.scope?.start, result.scope?.end))} · ${h(bilingual(ctx, 'Latest observation', 'آخر تاريخ مرصود'))} ${h(ctx.date(result.freshness))}</small>` : ''}
     ${result?.metrics?.length ? `<dl>${result.metrics.filter(metric => metric.value != null).slice(0, 4).map(metric => `<div><dt>${h(ctx.label(metric.label))}</dt><dd>${h(ctx.format(metric.value, metric.unit))}</dd></div>`).join('')}</dl>` : ''}
     ${result?.products?.length ? `<ul>${result.products.map(row => `<li>${h(ctx.label(row.name))} · ${h(ctx.format(row.quantity))} · ${h(ctx.label(row.risk || '—'))}</li>`).join('')}</ul>` : ''}
