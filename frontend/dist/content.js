@@ -1,4 +1,4 @@
-import { arabicText } from './arabic.js?v=20261218-ar';
+import { arabicText } from './arabic.js?v=20261218-brand';
 
 export const pages = [
   { key: 'home', icon: 'dashboard', group: 'overview', name: ['Business briefing', 'الرئيسية'], description: ['', ''] },

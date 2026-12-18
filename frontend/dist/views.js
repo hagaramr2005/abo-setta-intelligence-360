@@ -2,9 +2,9 @@ import { escapeHtml as h, pages } from './content.js';
 import { icon } from './icons.js';
 import { governanceControls } from './governance.js';
 import { reviewFilter } from './invoice_review.js';
-import { bilingual, renderCommerce, workspace } from './commerce.js';
-import { aboSettaLogo, companyName } from './assets.js';
-import { amount, operatingWorkspace } from './operations_workspace.js';
+import { bilingual, renderCommerce, workspace } from './commerce.js?v=20261218-brand';
+import { aboSettaLogo } from './assets.js';
+import { amount, operatingWorkspace } from './operations_workspace.js?v=20261218-brand';
 
 const optionFilters = [
   ['branch', 'branches'], ['category', 'categories'], ['customer', 'customers'], ['product', 'products'],
@@ -26,7 +26,7 @@ export function renderShell(state, ctx) {
   const status = state.error ? 'unavailable' : selection === true ? 'connected' : selection === false ? 'unconnected' : 'connecting';
   return `<div class="shell">
     <aside class="sidebar${state.menu ? ' show' : ''}" id="sidebar">
-      <a class="brand" href="#${state.defaultPage || 'home'}">${aboSettaLogo()}<span class="brand-names"><strong>${companyName}</strong><small>${h(bilingual(ctx, 'Abo Setta Retail Intelligence 360', 'أبو ستة لذكاء التجزئة ٣٦٠'))}</small></span></a>
+      <a class="brand" href="#${state.defaultPage || 'home'}">${aboSettaLogo()}<span class="brand-names"><strong>${h(bilingual(ctx, 'Abo Setta', 'أبو ستة'))}</strong><small>${h(bilingual(ctx, 'Retail Intelligence 360', 'ذكاء التجزئة ٣٦٠'))}</small></span></a>
       <nav class="sidebar-nav" aria-label="${h(t('navigation'))}">${navigationGroups.map(([group, keys]) => {
         const entries = keys.map(key => pages.find(page => page.key === key)).filter(page => page && canOpen(state.session?.role, page.key));
         return entries.length ? `<div class="nav-group"><h2>${h(t(group))}</h2>${entries.map((page) => `<a href="#${page.key}" data-page="${page.key}"${page.key === state.page.key ? ' aria-current="page"' : ''}>${icon(page.icon)}<span>${h(page.name[ctx.index])}</span>${page.key === state.page.key ? `<span class="nav-active">${icon('chevron', 12)}</span>` : ''}</a>`).join('')}</div>` : '';

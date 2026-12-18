@@ -1,6 +1,6 @@
 import { escapeHtml as h } from './content.js';
 import { icon } from './icons.js';
-import { aboSettaLogo, companyName } from './assets.js';
+import { aboSettaLogo } from './assets.js';
 
 const word = (ctx, ar, en) => ctx.index ? ar : en;
 export function amount(ctx, value, unit = 'EGP') {
@@ -65,7 +65,7 @@ export function operatingWorkspace(state, ctx) {
   return `<div class="operations-workspace">
     <section class="operation-cover">
       <div class="operation-intro">
-        <div class="operation-identity">${aboSettaLogo()}<span>${companyName}<small>${h(t('أبو ستة', 'Abo Setta'))}</small></span></div>
+        <div class="operation-identity">${aboSettaLogo()}<span><strong>${h(t('أبو ستة', 'Abo Setta'))}</strong><small>${h(t('ذكاء التجزئة ٣٦٠', 'Retail Intelligence 360'))}</small></span></div>
         <${heading}>${h(t('ملخص نشاط أبو ستة', 'Abo Setta business overview'))}</${heading}>
         <div class="operation-period"><span>${h(t('من', 'From'))} ${dateText(ctx, brief.start)}</span><span>${h(t('إلى', 'To'))} ${dateText(ctx, brief.end)}</span></div>
         <div class="lead-value"><span>${h(lineScope ? t('مبيعات البنود المختارة', 'Selected line sales') : t('مبيعات بضائع العملاء بعد الخصم', 'Customer merchandise sales after discounts'))}</span><strong>${amount(ctx, sales.amount)}</strong></div>

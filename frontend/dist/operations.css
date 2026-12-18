@@ -33,7 +33,7 @@
 .operation-identity { display: flex; align-items: center; gap: 11px; color: #eddfb7; }
 .operation-identity img { width: 44px; height: 44px; object-fit: contain; flex-shrink: 0; }
 .operation-identity span { display: grid; line-height: 1.2; gap: 4px; }
-.operation-identity bdi { font-weight: 760; letter-spacing: .1em; }
+.operation-identity strong { font-weight: 760; }
 .operation-identity small { color: #c8d6cd; }
 .operation-intro :is(h1,h2) { font-family: inherit; color: #fff; font-size: clamp(1.8rem, 3vw, 3.15rem); line-height: 1.18; letter-spacing: -.025em; }
 .operation-period { display: flex; flex-wrap: wrap; gap: 7px 13px; color: #c4d8cb; font-size: .88rem; }

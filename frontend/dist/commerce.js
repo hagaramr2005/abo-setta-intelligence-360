@@ -1,7 +1,7 @@
 import { escapeHtml as h } from './content.js';
 import { icon } from './icons.js';
 import { coverAssets } from './assets.js';
-import { amount, dateText, operatingWorkspace } from './operations_workspace.js';
+import { amount, dateText, operatingWorkspace } from './operations_workspace.js?v=20261218-brand';
 
 export const workspace = new Set(['home', 'store', 'catalog', 'decisions', 'assistant']);
 export const bilingual = (ctx, en, ar) => ctx.index ? ar : en;

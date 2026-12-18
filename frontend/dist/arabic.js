@@ -2,7 +2,7 @@ import { normalizeTerm, translatedTerms } from './arabic_terms.js';
 
 const equivalents = {
   'abo setta intelligence 360': 'أبو ستة لذكاء التجزئة ٣٦٠', 'abo setta': 'أبو ستة',
-  'intelligence 360': 'ذكاء التجزئة ٣٦٠', hvia: 'إتش في آي إيه',
+  'intelligence 360': 'ذكاء التجزئة ٣٦٠',
   'mohamed foush': 'محمد فوش', 'sprints': 'سبرنتس',
   sku: 'رمز الصنف', csv: 'ملف جدولي', etl: 'معالجة البيانات', 'demo mode': 'وضع العرض التجريبي',
   EGP: 'ج.م.', egp: 'ج.م.', sql: 'استعلامات المستودع', sqlite: 'قاعدة بيانات محلية', duckdb: 'قاعدة بيانات تحليلية',
@@ -127,7 +127,6 @@ function explanation(text) {
 export function arabicText(raw) {
   if (raw === null || raw === undefined) return '';
   const text = String(raw);
-  if (text === 'HVIA') return text;
   const direct = equivalents[key(text)] ?? equivalents[text];
   if (typeof direct === 'string') return direct;
   if (!/[A-Za-z0-9]/.test(text)) return text;
@@ -158,7 +157,6 @@ export function arabicText(raw) {
     .replace(/\b[A-Za-z]{1,4}\d+[A-Za-z0-9]*\b|\b\d+[A-Za-z]{1,4}\b/g, match => codeLabel(match))
     .replace(phrase, match => equivalents[key(match).replace(/\s+/g, ' ')] ?? match)
     .replace(/[A-Za-z]+(?:_[A-Za-z]+)*/g, match => {
-      if (match === 'HVIA') return match;
       const replacement = equivalents[key(match)] ?? equivalents[match];
       if (replacement) return replacement;
       if (match.length === 1 || (match === match.toUpperCase() && match.length <= 8)) return codeLabel(match);
@@ -170,7 +168,7 @@ export function arabicText(raw) {
 }
 
 const readableAttributes = ['aria-label', 'aria-description', 'aria-valuetext', 'title', 'placeholder', 'alt'];
-const skip = 'script, style, template, textarea, [data-company-name]';
+const skip = 'script, style, template, textarea';
 
 function localize(node) {
   if (node.nodeType === Node.TEXT_NODE) {

@@ -116,9 +116,9 @@ try {
   await screenshot('home-desktop');
   const qa = {initialTiming: await evaluate('aboTiming'), views: {}, browser: await evaluate('navigator.userAgent')};
   assert.equal(await evaluate('document.documentElement.dir'), 'rtl');
-  assert.equal(await evaluate('document.querySelector(".brand [data-company-name]").textContent'), 'HVIA');
-  assert.equal(await evaluate('document.querySelector(".operation-identity [data-company-name]").textContent'), 'HVIA');
-  assert.equal(await evaluate('/[A-Za-z]/.test(document.querySelector("#app").innerText.replace(/\\bHVIA\\b/g, ""))'), false);
+  assert.equal(await evaluate('document.querySelector(".brand strong").textContent'), 'أبو ستة');
+  assert.equal(await evaluate('document.querySelector(".operation-identity strong").textContent'), 'أبو ستة');
+  assert.equal(await evaluate('/[A-Za-z]/.test(document.querySelector("#app").innerText)'), false);
   assert.equal(await evaluate(`(async () => {
     const data = await fetch('/api/v1/view/home').then(response=>response.json());
     return document.querySelector('.lead-value > strong').textContent.includes(new Intl.NumberFormat('ar-EG').format(data.operating_brief.sales.amount)) &&

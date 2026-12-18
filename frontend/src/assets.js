@@ -2,8 +2,6 @@ export function aboSettaLogo(className = '') {
   return `<img class="${className}" src="/abo-setta-logo.webp" width="48" height="48" alt="">`;
 }
 
-export const companyName = '<bdi dir="ltr" data-company-name>HVIA</bdi>';
-
 // Illustrative assets are editorial and have no SKU association.
 export const coverAssets = Object.fromEntries(['textiles', 'embellishments', 'fasteners'].map(id => [id, {
   id: `cover-${id}`, category: id,

@@ -1,11 +1,11 @@
 import { request } from './api.js';
-import { escapeHtml as h, locale, pages } from './content.js?v=20261218-ar';
+import { escapeHtml as h, locale, pages } from './content.js?v=20261218-brand';
 import { icon } from './icons.js';
-import { bilingual, catalogResults, conversation, decisionForm, pageLink } from './commerce.js';
-import { arabicText, keepArabic, westernDigits } from './arabic.js?v=20261218-ar';
+import { bilingual, catalogResults, conversation, decisionForm, pageLink } from './commerce.js?v=20261218-brand';
+import { arabicText, keepArabic, westernDigits } from './arabic.js?v=20261218-brand';
 import { reviewLinkComponents, reviewLinkForm, reviewLinkPayload, reviewLinkRole } from './invoice_review.js';
 import { heatmap, local, operationForm, operationPayload, profileEvidence, rowOperation, subcategoryOptions } from './governance.js';
-import { canOpen, detailObject, queryString, renderMain, renderShell, rowFields, tableData, tableViewState } from './views.js';
+import { canOpen, detailObject, queryString, renderMain, renderShell, rowFields, tableData, tableViewState } from './views.js?v=20261218-brand';
 
 const app = document.querySelector('#app');
 const drawer = document.querySelector('#drawer');
