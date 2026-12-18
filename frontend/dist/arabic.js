@@ -140,9 +140,9 @@ export function arabicText(raw) {
     const label = equivalents[key(words.join(' '))];
     if (label) return digits(`${label} (إصدار ${version.slice(1)})`);
   }
-  if (/^[a-f0-9]{12,}$/i.test(text) && /[0-9]/.test(text)) return codeLabel(text);
-  if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(text)) return codeLabel(text);
-  if (/^[A-Z]{2,6}-\d{10,}-[a-z0-9]{3,12}$/i.test(text)) return codeLabel(text);
+  if (/^[a-f0-9]{12,}$/i.test(text) && /[0-9]/.test(text)) return text;
+  if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(text)) return text;
+  if (/^[A-Z]{2,10}-(?=[A-Za-z0-9-]*\d)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(text)) return text;
   if (/^(?:NoneType|str|int|float|bool|dict|list) \(\d+\)(?:, (?:NoneType|str|int|float|bool|dict|list) \(\d+\))*$/.test(text)) {
     const types = {NoneType:'قيمة مفقودة', str:'نص', int:'عدد صحيح', float:'عدد عشري', bool:'قيمة منطقية', dict:'كائن', list:'قائمة'};
     return digits(text.replace(/[A-Za-z]+/g, type => types[type]));
@@ -168,7 +168,7 @@ export function arabicText(raw) {
 }
 
 const readableAttributes = ['aria-label', 'aria-description', 'aria-valuetext', 'title', 'placeholder', 'alt'];
-const skip = 'script, style, template, textarea';
+const skip = 'script, style, template, textarea, [data-record-code]';
 
 function localize(node) {
   if (node.nodeType === Node.TEXT_NODE) {

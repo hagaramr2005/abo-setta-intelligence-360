@@ -1,8 +1,8 @@
 import { escapeHtml as h, pages } from './content.js';
 import { icon } from './icons.js';
 import { governanceControls } from './governance.js';
-import { reviewFilter } from './invoice_review.js';
-import { bilingual, renderCommerce, workspace } from './commerce.js?v=20261218-brand';
+import { reviewFilter } from './invoice_review.js?v=20261218-ids';
+import { bilingual, renderCommerce, workspace } from './commerce.js?v=20261218-ids';
 import { aboSettaLogo } from './assets.js';
 import { amount, operatingWorkspace } from './operations_workspace.js?v=20261218-brand';
 
@@ -121,11 +121,35 @@ export function tableViewState(state, index) {
   return state.tableState[table.key] ||= { search: '', sort: '', direction: 1, page: 0 };
 }
 
-function fieldValue(row, column, ctx) {
+export function identifierField(key) {
+  const name = String(key ?? '').replace(/([a-z\d])([A-Z])/g, '$1_$2').toLowerCase();
+  return /(^|_)(ids?|skus?|codes?|numbers?|keys?|references?|fingerprints?|checksums?|hashes?|identifiers?)$/.test(name) || name === 'source_position';
+}
+
+export function fieldLabel(column, ctx) {
+  if (identifierField(column.key)) {
+    const source = /[A-Za-z]/.test(column.label || '') ? column.label : column.key;
+    return String(source).replace(/([a-z\d])([A-Z])/g, '$1 $2').replaceAll('_', ' ')
+      .replace(/\b[a-z]+\b/gi, word => /^(ids?|skus?)$/i.test(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1));
+  }
+  return ctx.index && column.label_ar ? column.label_ar : ctx.label(column.label);
+}
+
+export function fieldHeading(column, ctx) {
+  const label = h(fieldLabel(column, ctx));
+  return identifierField(column.key) ? `<bdi dir="ltr" data-record-code>${label}</bdi>` : label;
+}
+
+export function fieldValue(row, column, ctx) {
+  if (identifierField(column.key)) return row[column.key];
   return ctx?.index && row[column.key + '_ar'] != null ? row[column.key + '_ar'] : row[column.key];
 }
 
-function fieldText(value, column, ctx) {
+export function fieldText(value, column, ctx) {
+  if (identifierField(column.key) && value != null && value !== '') {
+    if (Array.isArray(value)) return value.map(item => typeof item === 'object' ? JSON.stringify(item) : String(item)).join(', ');
+    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  }
   if (Array.isArray(value)) return value.map((item) => typeof item === 'object' ? JSON.stringify(item) : item).join(', ');
   if (value && typeof value === 'object') return JSON.stringify(value);
   if (value && (column.unit === 'date' || column.format === 'date' ||
@@ -161,6 +185,7 @@ export function statusCell(value, column, ctx) {
   const statusColumn = /(^|_)(status|severity|state)$/.test(column.key);
   const variant = /critical|fail|reject|cancel|negative/.test(key) ? 'danger' : /high|open|pending|review/.test(key) ? 'warn' : /paid|resolved|success|valid|applied|complete/.test(key) ? 'okay' : 'muted';
   const formatted = h(fieldText(value, column, ctx));
+  if (identifierField(column.key)) return `<bdi dir="ltr" class="table-number" data-record-code>${formatted}</bdi>`;
   if (statusColumn && value != null) return `<span class="chip ${variant}">${formatted}</span>`;
   if (typeof value === 'number' && ['egp', 'currency', 'money'].includes(String(column.unit).toLowerCase())) return amount(ctx, value, column.unit);
   if (typeof value === 'number' || /(^|_)(date|at)$/.test(column.key)) return `<bdi dir="ltr" class="table-number">${formatted}</bdi>`;
@@ -173,8 +198,7 @@ export function tableData(table, index, view, ctx) {
   const formatNumber = (number) => ctx.format(number);
   const sortHeader = (column) => {
     const sorted = column.key === view.sort;
-    const label = ctx.index && column.label_ar ? column.label_ar : ctx.label(column.label);
-    return `<th scope="col"${sorted ? ` aria-sort="${view.direction === 1 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${h(column.key)}" data-table="${index}">${h(label)} ${icon(sorted ? 'down' : 'sort', 12)}</button></th>`;
+    return `<th scope="col"${sorted ? ` aria-sort="${view.direction === 1 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${h(column.key)}" data-table="${index}">${fieldHeading(column, ctx)} ${icon(sorted ? 'down' : 'sort', 12)}</button></th>`;
   };
   return `<div class="table-scroll" tabindex="0"><table><thead><tr>${table.columns.map(sortHeader).join('')}<th scope="col"><span class="sr-only">${h(t('inspect'))}</span></th></tr></thead><tbody>${page.rows.map(({row, index: rowIndex}) => `<tr>${table.columns.map((column) => `<td>${statusCell(fieldValue(row, column, ctx), column, ctx)}</td>`).join('')}<td class="row-action"><button type="button" class="icon-button" data-table="${index}" data-row="${rowIndex}" aria-label="${h(t('inspect'))}">${icon('arrow', 15)}</button></td></tr>`).join('')}</tbody></table></div>
     ${page.rows.length ? '' : `<div class="empty compact">${icon('empty', 21)}<p>${h(t('noRows'))}</p></div>`}
@@ -250,8 +274,7 @@ export function rowFields(row, columns, ctx) {
   return `<dl class="record-fields">${Object.entries(row).map(([key, value]) => {
     const human = key.replaceAll('_', ' ');
     const col = known.get(key) || {key, label: human.charAt(0).toUpperCase() + human.slice(1)};
-    const label = ctx.index && col.label_ar ? col.label_ar : ctx.label(col.label);
-    return `<div><dt>${h(label)}</dt><dd>${statusCell(value, col, ctx)}</dd></div>`;
+    return `<div><dt>${fieldHeading(col, ctx)}</dt><dd>${statusCell(value, col, ctx)}</dd></div>`;
   }).join('')}</dl>`;
 }
 
@@ -260,8 +283,8 @@ export function detailObject(value, ctx, level = 0) {
   if (Array.isArray(value)) return value.length ? `<ol class="detail-list">${value.slice(0, 60).map((item) => `<li>${detailObject(item, ctx, level + 1)}</li>`).join('')}</ol>` : '—';
   if (typeof value !== 'object') return h(ctx.format(value));
   if (level > 4) return h(JSON.stringify(value));
-  const primitive = Object.fromEntries(Object.entries(value).filter(([, item]) => item === null || typeof item !== 'object'));
-  const nested = Object.entries(value).filter(([, item]) => item && typeof item === 'object');
+  const primitive = Object.fromEntries(Object.entries(value).filter(([key, item]) => item === null || typeof item !== 'object' || (Array.isArray(item) && identifierField(key))));
+  const nested = Object.entries(value).filter(([key, item]) => item && typeof item === 'object' && !Object.hasOwn(primitive, key));
   return `${Object.keys(primitive).length ? rowFields(primitive, [], ctx) : ''}${nested.map(([key, item]) => `<details class="detail-block"><summary>${h(ctx.label(key.replaceAll('_', ' ')))}${Array.isArray(item) ? ` · ${h(ctx.format(item.length))}` : ''}</summary>${detailObject(item, ctx, level + 1)}</details>`).join('')}`;
 }
 

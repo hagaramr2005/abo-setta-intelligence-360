@@ -118,7 +118,12 @@ try {
   assert.equal(await evaluate('document.documentElement.dir'), 'rtl');
   assert.equal(await evaluate('document.querySelector(".brand strong").textContent'), 'أبو ستة');
   assert.equal(await evaluate('document.querySelector(".operation-identity strong").textContent'), 'أبو ستة');
-  assert.equal(await evaluate('/[A-Za-z]/.test(document.querySelector("#app").innerText)'), false);
+  assert.equal(await evaluate(`(() => {
+    const app = document.querySelector('#app');
+    let text = app.innerText;
+    for (const code of app.querySelectorAll('[data-record-code]')) text = text.replaceAll(code.textContent, '');
+    return /[A-Za-z]/.test(text);
+  })()`), false);
   assert.equal(await evaluate(`(async () => {
     const data = await fetch('/api/v1/view/home').then(response=>response.json());
     return document.querySelector('.lead-value > strong').textContent.includes(new Intl.NumberFormat('ar-EG').format(data.operating_brief.sales.amount)) &&
@@ -168,10 +173,25 @@ try {
   await navigate('sales', '#table-invoices tbody');
   const record = await evaluate('document.querySelector("#table-invoices tbody tr").innerText');
   assert.ok(record.length > 20);
+  const sourceRecord = await evaluate(`(async () => {
+    const data = await fetch('/api/v1/view/sales').then(response => response.json());
+    return data.tables.find(table => table.key === 'invoices').rows[0];
+  })()`);
+  const displayedNumber = await evaluate('document.querySelector("#table-invoices tbody tr [data-record-code]").textContent');
+  assert.equal(displayedNumber, String(sourceRecord.number));
+  assert.equal(await evaluate('document.querySelector("#table-invoices [data-sort=number] [data-record-code]").textContent'), 'Number');
+  assert.equal(await evaluate('document.querySelector("#table-invoices tbody tr [data-record-code]").dir'), 'ltr');
+  await click('#table-invoices tbody tr [data-row]');
+  await visible('#drawer[open] .record-fields');
+  assert.equal(await evaluate(`([...document.querySelectorAll('#drawer .record-fields dd [data-record-code]')].some(el => el.textContent === ${JSON.stringify(String(sourceRecord.id))}))`), true);
+  await click('[data-action=close-drawer]');
   await send('Browser.setDownloadBehavior', {behavior:'allow', downloadPath:resolve(values.output)});
   const exportName = await evaluate('document.querySelector("#table-invoices h2").textContent + ".csv"');
   await click('#table-invoices [data-action=export-arabic]');
-  await until(async () => { try { return (await readFile(join(values.output, exportName), 'utf8')).includes('الرقم'); } catch { return false; } }, 'Arabic CSV download');
+  await until(async () => { try {
+    const csv = await readFile(join(values.output, exportName), 'utf8');
+    return csv.includes('"Number"') && csv.includes('"' + sourceRecord.number + '"');
+  } catch { return false; } }, 'Arabic CSV with original record number');
   await navigate('invoice_review', '#table-invoice_review_queue tbody');
   await setValue('[data-invoice-review-filter]', 'branch');
   await click('#table-invoice_review_queue tbody [data-row]');

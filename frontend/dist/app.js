@@ -1,11 +1,11 @@
 import { request } from './api.js';
-import { escapeHtml as h, locale, pages } from './content.js?v=20261218-brand';
+import { escapeHtml as h, locale, pages } from './content.js?v=20261218-ids';
 import { icon } from './icons.js';
-import { bilingual, catalogResults, conversation, decisionForm, pageLink } from './commerce.js?v=20261218-brand';
-import { arabicText, keepArabic, westernDigits } from './arabic.js?v=20261218-brand';
-import { reviewLinkComponents, reviewLinkForm, reviewLinkPayload, reviewLinkRole } from './invoice_review.js';
+import { bilingual, catalogResults, conversation, decisionForm, pageLink } from './commerce.js?v=20261218-ids';
+import { arabicText, keepArabic, westernDigits } from './arabic.js?v=20261218-ids';
+import { reviewLinkComponents, reviewLinkForm, reviewLinkPayload, reviewLinkRole } from './invoice_review.js?v=20261218-ids';
 import { heatmap, local, operationForm, operationPayload, profileEvidence, rowOperation, subcategoryOptions } from './governance.js';
-import { canOpen, detailObject, queryString, renderMain, renderShell, rowFields, tableData, tableViewState } from './views.js?v=20261218-brand';
+import { canOpen, detailObject, fieldHeading, fieldLabel, fieldText, fieldValue, identifierField, queryString, renderMain, renderShell, rowFields, statusCell, tableData, tableViewState } from './views.js?v=20261218-ids';
 
 const app = document.querySelector('#app');
 const drawer = document.querySelector('#drawer');
@@ -140,8 +140,8 @@ function jumpToTable(table) {
   section.querySelector('input')?.focus({ preventScroll: true });
 }
 
-function drawerLayout(title, subtitle, content) {
-  drawer.innerHTML = `<header><div><p>${state.meta?.demo_mode ? "DEMO MODE · " : ""}${h(subtitle)}</p><h2 id="drawer-title">${h(title)}</h2></div><button type="button" class="icon-button" data-action="close-drawer" aria-label="${h(tr('close'))}">${icon('close', 21)}</button></header><div class="drawer-body">${content}</div>`;
+function drawerLayout(title, subtitle, content, identifierTitle = false) {
+  drawer.innerHTML = `<header><div><p>${state.meta?.demo_mode ? "DEMO MODE · " : ""}${h(subtitle)}</p><h2 id="drawer-title">${identifierTitle ? `<bdi dir="ltr" data-record-code>${h(title)}</bdi>` : h(title)}</h2></div><button type="button" class="icon-button" data-action="close-drawer" aria-label="${h(tr('close'))}">${icon('close', 21)}</button></header><div class="drawer-body">${content}</div>`;
   if (!drawer.open) drawer.showModal();
   drawer.querySelector('header button').focus();
 }
@@ -191,8 +191,10 @@ async function showRow(tableIndex, rowIndex) {
   const managed = reviewLinkForm(resource, row, state.data, ctx) || rowOperation(resource, row, state, ctx);
   const evidence = resource === 'field_profiles' ? profileEvidence(row, ctx) : '';
   const actions = resource === 'alerts' && id != null ? alertReview(row, id) : resource === 'issues' && id != null ? qualityCorrection(row, id) : '';
-  const title = row.name || row.label || row.title || row.customer || row.field || row.invoice_number || row.description || row.reference || id || tr('rowDetail');
-  drawerLayout(title, ctx.index && table.title_ar ? table.title_ar : ctx.label(table.title), `${rowFields(row, table.columns, ctx)}${evidence}${managed}${actions}${external ? `<div id="remote-evidence" class="remote-evidence"><p role="status">${h(tr('loading'))}</p></div>` : ''}`);
+  const displayName = row.name || row.label || row.title || row.customer || row.field || row.description;
+  const recordCode = row.invoice_number || row.number || row.reference || id;
+  const title = displayName || recordCode || tr('rowDetail');
+  drawerLayout(title, ctx.index && table.title_ar ? table.title_ar : ctx.label(table.title), `${rowFields(row, table.columns, ctx)}${evidence}${managed}${actions}${external ? `<div id="remote-evidence" class="remote-evidence"><p role="status">${h(tr('loading'))}</p></div>` : ''}`, !displayName && recordCode != null);
   const linkForm = drawer.querySelector('[data-form=invoice-link]');
   if (linkForm) reviewLinkComponents(linkForm, linkForm, state.data.review_choices.products, ctx);
   if (!external) return;
@@ -204,7 +206,7 @@ async function showRow(tableIndex, rowIndex) {
     const detail = await request(url, { signal });
     const slot = drawer.querySelector('#remote-evidence');
     if (!signal.aborted && slot) {
-      const traces = resource === 'tables' && (detail.rows || []).some(row => row.source_position) ? `<div class="governance-links">${detail.rows.slice(0, 25).filter(row => row.source_position).map(row => `<button class="button secondary small" data-action="lineage" data-trace-table="${h(detail.table)}" data-trace-position="${h(row.source_position)}">${h(local('sourceLineage', ctx))} · ${h(row.source_position)}</button>`).join('')}</div><div id="lineage-result" aria-live="polite"></div>` : '';
+      const traces = resource === 'tables' && (detail.rows || []).some(row => row.source_position) ? `<div class="governance-links">${detail.rows.slice(0, 25).filter(row => row.source_position).map(row => `<button class="button secondary small" data-action="lineage" data-trace-table="${h(detail.table)}" data-trace-position="${h(row.source_position)}">${h(local('sourceLineage', ctx))} · <bdi dir="ltr" data-record-code>${h(row.source_position)}</bdi></button>`).join('')}</div><div id="lineage-result" aria-live="polite"></div>` : '';
       slot.innerHTML = `<h3>${h(tr('evidence'))}</h3>${traces}${detailObject(detail, context())}`;
     }
   } catch {
@@ -257,16 +259,18 @@ function printReport() {
 
 function exportArabicTable(table) {
   const ctx = context();
-  const cell = (value) => {
-    let text = arabicText(value);
+  const cell = (value, identifier = false) => {
+    let text = identifier ? String(value ?? '') : arabicText(value);
     if (/^\s*[=+\-@]/.test(text) || /^[\r\n\t]/.test(text)) text = "'" + text;
     return '"' + text.replaceAll('"', '""') + '"';
   };
   const columns = table.columns;
-  const header = columns.map(column => cell(column.label_ar ?? ctx.label(column.label)));
-  const rows = table.rows.map(row => columns.map(column => cell(
-    ctx.format(row[column.key + '_ar'] ?? row[column.key], column.unit)
-  )));
+  const header = columns.map(column => cell(fieldLabel(column, ctx), identifierField(column.key)));
+  const rows = table.rows.map(row => columns.map(column => {
+    const identifier = identifierField(column.key);
+    const value = fieldValue(row, column, ctx);
+    return cell(identifier ? fieldText(value, column, ctx) : ctx.format(value, column.unit), identifier);
+  }));
   if (state.data.demo_mode) {
     header.unshift(cell('نوع البيانات'));
     for (const row of rows) row.unshift(cell('بيانات اصطناعية للعرض'));
@@ -321,7 +325,7 @@ async function command(action, element) {
       const result = await request(`/api/copilot?${params}`);
       const ctx = context();
       if (!target.isConnected) return;
-      target.innerHTML = `<p><strong>${h(result.answer)}</strong></p><p>${h(result.scope.start || '—')} — ${h(result.scope.end || '—')}</p><dl>${result.metrics.map(m=>`<div><dt>${h(m.label)}</dt><dd>${h(ctx.format(m.value,m.unit))}</dd></div>`).join('')}</dl>${result.evidence_rows?.length ? `<div class="table-scroll"><table><thead><tr>${result.evidence_columns.map(c => `<th>${h(ctx.index && c.label_ar ? c.label_ar : c.label)}</th>`).join('')}</tr></thead><tbody>${result.evidence_rows.map(row => `<tr>${result.evidence_columns.map(c => `<td>${h(ctx.format(row[c.key], c.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}${result.limitations.map(n=>`<p>${h(n)}</p>`).join('')}<a href="#${h(result.page)}">${ctx.index ? 'فتح التقرير الداعم' : 'Open supporting report'}</a>`;
+      target.innerHTML = `<p><strong>${h(result.answer)}</strong></p><p>${h(result.scope.start || '—')} — ${h(result.scope.end || '—')}</p><dl>${result.metrics.map(m=>`<div><dt>${h(m.label)}</dt><dd>${h(ctx.format(m.value,m.unit))}</dd></div>`).join('')}</dl>${result.evidence_rows?.length ? `<div class="table-scroll"><table><thead><tr>${result.evidence_columns.map(c => `<th>${fieldHeading(c, ctx)}</th>`).join('')}</tr></thead><tbody>${result.evidence_rows.map(row => `<tr>${result.evidence_columns.map(c => `<td>${statusCell(fieldValue(row, c, ctx), c, ctx)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}${result.limitations.map(n=>`<p>${h(n)}</p>`).join('')}<a href="#${h(result.page)}">${ctx.index ? 'فتح التقرير الداعم' : 'Open supporting report'}</a>`;
     } catch { target.textContent = tr('errorText'); }
     finally { button.disabled = false; }
     return;

@@ -34,7 +34,7 @@ function home(state, ctx) {
   const data = state.data;
   return `${operatingWorkspace(state, ctx)}
   <section class="workspace-activity"><div class="commerce-heading"><h2>${h(bilingual(ctx, 'Recently recorded customer invoices', 'آخر فواتير العملاء المسجّلة'))}</h2>${pageLink('sales', bilingual(ctx, 'All sales', 'كل المبيعات'))}</div>
-    <ul class="activity-list">${data.recent.map(row => `<li><button class="activity-row" data-action="invoice-evidence" data-id="${h(row.id)}"><span>${h(ctx.label(row.number))}<small>${dateText(ctx, row.date)}</small></span><strong>${amount(ctx, row.net)}</strong>${icon('arrow', 16)}</button></li>`).join('')}</ul></section>
+    <ul class="activity-list">${data.recent.map(row => `<li><button class="activity-row" data-action="invoice-evidence" data-id="${h(row.id)}"><span><bdi dir="ltr" data-record-code>${h(row.number)}</bdi><small>${dateText(ctx, row.date)}</small></span><strong>${amount(ctx, row.net)}</strong>${icon('arrow', 16)}</button></li>`).join('')}</ul></section>
   <details class="workspace-fold"><summary>${h(bilingual(ctx, 'Business observations', 'قراءة أعمق في بيانات التجارة'))}</summary>${stories(state, ctx)}</details>`;
 }
 

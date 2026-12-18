@@ -7,11 +7,11 @@ const kinds = {
   split_line: 'تفصيل بند مجمّع',
 };
 
-const option = (value, label, selected) => `<option value="${h(value)}"${value === selected ? ' selected' : ''}>${h(label)}</option>`;
+const option = (value, label, selected, rawCode = false) => `<option value="${h(value)}"${value === selected ? ' selected' : ''}${rawCode ? ' data-record-code' : ''}>${h(label)}</option>`;
 const hidden = (name, value) => `<input type="hidden" name="${name}" value="${h(value)}">`;
 const field = (label, control, attributes = '') => `<label class="field" ${attributes}><span>${label}</span>${control}</label>`;
 const selector = (name, rows, suggested, label = 'اختر من القائمة') => `<select name="${name}" required>
-  ${option('', label, suggested)}${rows.map(row => option(row.id, row.code ? `${row.name} · ${row.code}` : row.name, suggested)).join('')}</select>`;
+  ${option('', label, suggested)}${rows.map(row => option(row.id, row.code ? `${row.name} · ${row.code}` : row.name, suggested, Boolean(row.code))).join('')}</select>`;
 
 export function reviewFilter(index, selected) {
   return `<label class="field review-filter"><span>نوع المراجعة</span><select data-invoice-review-filter="${index}">
