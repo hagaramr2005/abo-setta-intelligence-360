@@ -1,11 +1,12 @@
 import { escapeHtml as h } from './content.js';
 import { icon } from './icons.js';
-import { aboSettaLogo, companyName, coverAssets } from './assets.js';
+import { coverAssets } from './assets.js';
+import { amount, dateText, operatingWorkspace } from './operations_workspace.js';
 
 export const workspace = new Set(['home', 'store', 'catalog', 'decisions', 'assistant']);
 export const bilingual = (ctx, en, ar) => ctx.index ? ar : en;
 const pair = (ctx, value) => value?.[ctx.index] || '';
-const dateRange = (ctx, start, end) => start && end ? `${ctx.date(start)} – ${ctx.date(end)}` : ctx.translate('noDates');
+const dateRange = (ctx, start, end) => start && end ? (ctx.index ? `من ${ctx.date(start)} إلى ${ctx.date(end)}` : `From ${ctx.date(start)} to ${ctx.date(end)}`) : ctx.translate('noDates');
 
 export function pageLink(page, label, attrs = '') {
   return `<a class="button secondary" href="#${page}" ${attrs}>${h(label)} ${icon('arrow', 15)}</a>`;
@@ -31,23 +32,10 @@ function stories(state, ctx) {
 
 function home(state, ctx) {
   const data = state.data;
-  const sales = data.stories.find(row => row.kind === 'sales');
-  const stock = data.stories.find(row => row.kind === 'stock');
-  const headline = sales
-    ? bilingual(ctx, 'Your business at a glance.', 'حكاية تجارتك في لمحة')
-    : bilingual(ctx, 'Review the selected scope.', 'راجع نطاق التحليل');
-  return `<section class="editorial-hero"><div class="editorial-copy"><div class="editorial-brand">${aboSettaLogo()}<span>${companyName}<small>${h(bilingual(ctx, 'Abo Setta', 'أبو ستة'))}</small></span></div>
-    <span class="editorial-period">${icon('calendar', 17)} ${h(dateRange(ctx, data.start, data.end))}</span>
-    <h1>${h(headline)}</h1><p>${sales ? h(bilingual(ctx,
-      `You recorded ${ctx.format(data.summary.orders)} customer invoices in this scope.`,
-      `اتسجّلت ${ctx.format(data.summary.orders)} فاتورة عملاء في الفترة دي.`)) : h(ctx.translate('noRows'))}</p>
-    <p>${stock?.value ? h(bilingual(ctx, `${ctx.format(stock.value)} products have stock signals to check.`,
-      `فيه ${ctx.format(stock.value)} صنف محتاج مراجعة رصيد.`)) : h(bilingual(ctx, 'Explore the departments and their available evidence.', 'استكشف الأقسام والأدلة المتاحة لكل فئة.'))}</p>
-    <div class="editorial-actions">${pageLink('store', bilingual(ctx, 'Explore your store', 'استكشف متجرك'))}${pageLink('assistant', bilingual(ctx, 'Ask the assistant', 'اسأل المساعد'))}</div>
-    <small>${h(bilingual(ctx, 'Latest recorded observation', 'آخر تاريخ مرصود'))} ${h(ctx.date(data.data_freshness))}</small>
-  </div><div class="editorial-image"><picture><source media="(max-width: 580px)" srcset="/atelier-640.webp"><img src="/atelier-1200.webp" width="1200" height="614" alt="${h(bilingual(ctx, 'Illustration of fabric and tailoring supplies', 'صورة توضيحية لأقمشة وإكسسوارات خياطة'))}" fetchpriority="high" decoding="async"></picture><span>${h(bilingual(ctx, 'Illustrative image', 'صورة توضيحية'))}</span></div></section>
-  ${stories(state, ctx)}<section class="commerce-section"><div class="commerce-heading"><h2>${h(bilingual(ctx, 'Recently recorded invoices', 'أحدث فواتير مسجلة'))}</h2>${pageLink('sales', bilingual(ctx, 'All sales', 'كل المبيعات'))}</div>
-    <ul class="activity-list">${data.recent.map(row => `<li><button class="activity-row" data-action="invoice-evidence" data-id="${h(row.id)}"><span>${h(ctx.label(row.number))}<small>${h(ctx.date(row.date))}</small></span><strong>${h(ctx.format(row.net, 'EGP'))}</strong>${icon('arrow', 16)}</button></li>`).join('')}</ul></section>`;
+  return `${operatingWorkspace(state, ctx)}
+  <section class="workspace-activity"><div class="commerce-heading"><h2>${h(bilingual(ctx, 'Recently recorded customer invoices', 'آخر فواتير العملاء المسجّلة'))}</h2>${pageLink('sales', bilingual(ctx, 'All sales', 'كل المبيعات'))}</div>
+    <ul class="activity-list">${data.recent.map(row => `<li><button class="activity-row" data-action="invoice-evidence" data-id="${h(row.id)}"><span>${h(ctx.label(row.number))}<small>${dateText(ctx, row.date)}</small></span><strong>${amount(ctx, row.net)}</strong>${icon('arrow', 16)}</button></li>`).join('')}</ul></section>
+  <details class="workspace-fold"><summary>${h(bilingual(ctx, 'Business observations', 'قراءة أعمق في بيانات التجارة'))}</summary>${stories(state, ctx)}</details>`;
 }
 
 function store(state, ctx) {

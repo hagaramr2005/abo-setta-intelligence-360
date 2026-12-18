@@ -29,7 +29,7 @@ from .warehouse_quality import Transform, canonical_json, index, minor, pick, sa
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ROOT / "data" / "runtime"
-SCHEMA_VERSION = "2.6"
+SCHEMA_VERSION = "2.7"
 MAX_SOURCE_BYTES = 128 * 1024 * 1024
 WRITE_LOCK = threading.RLock()
 METRICS = ("completeness", "validity", "uniqueness", "referential_integrity")

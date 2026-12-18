@@ -187,6 +187,7 @@ def content(page, report, financial=False):
               "start": report.scope.start or report.retail.first, "end": report.scope.end or report.retail.last,
               "summary": {"orders": len(report.sales), "departments": len(groups), "products": len(products)}}
     if page == "home":
+        result["operating_brief"] = report.operating_brief()
         result["recent"] = sorted(report.sales, key=lambda row: (str(row["date"]), row["id"]), reverse=True)[:3]
         result["recent"] = [{key: row[key] for key in ("id", "number", "date", "net")} for row in result["recent"]]
     if page == "store":

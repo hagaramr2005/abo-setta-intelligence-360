@@ -4,12 +4,17 @@ import { governanceControls } from './governance.js';
 import { reviewFilter } from './invoice_review.js';
 import { bilingual, renderCommerce, workspace } from './commerce.js';
 import { aboSettaLogo, companyName } from './assets.js';
+import { amount, operatingWorkspace } from './operations_workspace.js';
 
 const optionFilters = [
   ['branch', 'branches'], ['category', 'categories'], ['customer', 'customers'], ['product', 'products'],
   ['supplier', 'suppliers'], ['representative', 'representatives'], ['status', 'statuses'],
 ];
-const groupKeys = ['overview', 'planning', 'governance'];
+const navigationGroups = [
+  ['work', ['home', 'executive', 'decisions', 'assistant']],
+  ['trade', ['sales', 'finance', 'suppliers', 'customers', 'inventory', 'store', 'catalog', 'representatives', 'forecast', 'intelligence', 'actions']],
+  ['governance', ['invoice_review', 'quality', 'taxonomy', 'reports', 'engineering', 'profiling', 'etl', 'warehouse']],
+];
 const rolePages = {manager: ['store', 'catalog', 'decisions', 'inventory', 'actions', 'taxonomy'], technical: ['quality','etl','warehouse','engineering','profiling'], analyst: pages.map(page => page.key).filter(key => !['decisions','invoice_review','quality','etl','warehouse','engineering','profiling'].includes(key))};
 export const canOpen = (role, key) => !rolePages[role] || rolePages[role].includes(key);
 const operational = new Set(['quality', 'etl', 'warehouse', 'engineering', 'profiling', 'invoice_review']);
@@ -22,7 +27,10 @@ export function renderShell(state, ctx) {
   return `<div class="shell">
     <aside class="sidebar${state.menu ? ' show' : ''}" id="sidebar">
       <a class="brand" href="#${state.defaultPage || 'home'}">${aboSettaLogo()}<span class="brand-names"><strong>${companyName}</strong><small>${h(bilingual(ctx, 'Abo Setta Retail Intelligence 360', 'أبو ستة لذكاء التجزئة ٣٦٠'))}</small></span></a>
-      <nav class="sidebar-nav" aria-label="${h(t('navigation'))}">${groupKeys.map((group) => `<div class="nav-group"><h2>${h(t(group))}</h2>${pages.filter((page) => page.group === group && canOpen(state.session?.role, page.key)).map((page) => `<a href="#${page.key}" data-page="${page.key}"${page.key === state.page.key ? ' aria-current="page"' : ''}>${icon(page.icon)}<span>${h(page.name[ctx.index])}</span>${page.key === state.page.key ? `<span class="nav-active">${icon('chevron', 12)}</span>` : ''}</a>`).join('')}</div>`).join('')}</nav>
+      <nav class="sidebar-nav" aria-label="${h(t('navigation'))}">${navigationGroups.map(([group, keys]) => {
+        const entries = keys.map(key => pages.find(page => page.key === key)).filter(page => page && canOpen(state.session?.role, page.key));
+        return entries.length ? `<div class="nav-group"><h2>${h(t(group))}</h2>${entries.map((page) => `<a href="#${page.key}" data-page="${page.key}"${page.key === state.page.key ? ' aria-current="page"' : ''}>${icon(page.icon)}<span>${h(page.name[ctx.index])}</span>${page.key === state.page.key ? `<span class="nav-active">${icon('chevron', 12)}</span>` : ''}</a>`).join('')}</div>` : '';
+      }).join('')}</nav>
       <div class="sidebar-footer">${h(t('companyServices'))}</div>
     </aside>
     <button class="mobile-shade${state.menu ? ' show' : ''}" data-action="menu" aria-label="${h(t('close'))}"></button>
@@ -32,18 +40,6 @@ export function renderShell(state, ctx) {
       <main class="main" id="main" tabindex="-1">${renderMain(state, ctx)}</main>
     </div>
   </div>`;
-}
-
-function hero(state, ctx) {
-  const t = ctx.translate;
-  const min = state.meta?.filters?.dates?.min;
-  const max = state.meta?.filters?.dates?.max;
-  const dateRange = min && max ? `${ctx.date(min)} – ${ctx.date(max)}` : t('noDates');
-  const freshness = state.meta?.last_refresh || state.data?.updated_at;
-  return `<section class="hero" aria-label="أبو ستة لذكاء التجزئة ٣٦٠"><div class="hero-grid" aria-hidden="true"></div>
-    <div class="hero-identity">${aboSettaLogo('hero-logo')}<div class="hero-main"><div class="hero-brand">${companyName}<span></span>${h(bilingual(ctx, 'Abo Setta Retail Intelligence 360', 'أبو ستة لذكاء التجزئة ٣٦٠'))}</div><h2>${h(t('subtitle'))}</h2><p>${h(state.meta?.demo_mode ? (ctx.index ? "بيانات اصطناعية للعرض فقط" : "Independent synthetic demonstration dataset") : t('sourceFoot'))}</p></div></div>
-    <div class="hero-details"><div>${icon('calendar', 16)}<span>${h(t('source'))}<strong>${h(dateRange)}</strong></span></div><div>${icon('clock', 16)}<span>${h(t('refresh'))}<strong>${h(freshness ? ctx.date(freshness) : t('noRefresh'))}</strong></span></div></div>
-  </section>`;
 }
 
 function selectOptions(name, key, state, ctx) {
@@ -65,12 +61,19 @@ function filterPanel(state, ctx) {
   if (operational.has(state.page.key)) return '';
   const query = state.filters;
   const count = Object.keys(query).filter((key) => query[key] && !['horizon', 'lead_time'].includes(key)).length;
+  const active = optionFilters.filter(([key]) => query[key]).map(([key, collection]) => {
+    const selection = (state.meta?.filters?.[collection] || []).find(item => String(item.value ?? item.id ?? item) === query[key]);
+    const label = (ctx.index && selection?.label_ar) || selection?.label || selection?.name || query[key];
+    return `<span class="scope-pill">${h(t(key))} <strong>${h(ctx.label(label))}</strong></span>`;
+  });
   return `<section class="filters${state.more ? ' expanded' : ''}" aria-label="${h(t('scope'))}">
     <div class="filter-top"><div class="filter-caption"><span class="filter-icon">${icon('filter', 19)}</span><strong>${h(t('filters'))}</strong>${count ? `<span class="filter-count">${ctx.format(count)}</span>` : ''}</div>
-    <div class="filter-controls"><label class="field"><span>${h(t('from'))}</span><input type="text" inputmode="numeric" name="start" maxlength="10" placeholder="${h(bilingual(ctx, 'Year-month-day', 'سنة-شهر-يوم'))}" data-filter="start" value="${h(ctx.label(query.start || ''))}"></label>
-    <label class="field"><span>${h(t('to'))}</span><input type="text" inputmode="numeric" name="end" maxlength="10" placeholder="${h(bilingual(ctx, 'Year-month-day', 'سنة-شهر-يوم'))}" data-filter="end" value="${h(ctx.label(query.end || ''))}"></label>
+    <div class="filter-controls"><label class="field"><span>${h(t('from'))}</span><input type="text" dir="ltr" inputmode="numeric" name="start" maxlength="10" placeholder="${h(bilingual(ctx, 'Year-month-day', 'سنة-شهر-يوم'))}" data-filter="start" value="${h(ctx.label(query.start || ''))}"></label>
+    <label class="field"><span>${h(t('to'))}</span><input type="text" dir="ltr" inputmode="numeric" name="end" maxlength="10" placeholder="${h(bilingual(ctx, 'Year-month-day', 'سنة-شهر-يوم'))}" data-filter="end" value="${h(ctx.label(query.end || ''))}"></label>
     ${selectFilter(...optionFilters[0], state, ctx)}</div>
     <div class="filter-buttons"><button type="button" class="button secondary small" data-action="more" aria-expanded="${state.more}">${icon(state.more ? 'close' : 'filter', 14)}<span>${h(t(state.more ? 'fewer' : 'more'))}</span></button>${count ? `<button type="button" class="button subtle small" data-action="clear">${h(t('clear'))}</button>` : ''}</div></div>
+    ${active.length ? `<div class="scope-pills" aria-label="${h(bilingual(ctx, 'Active selections', 'المرشحات المختارة'))}">${active.join('')}</div>` : ''}
+    ${query.category || query.product ? `<p class="scope-caption">${h(bilingual(ctx, 'Item amounts are scoped. Whole invoice totals remain reference evidence.', 'القيم حسب البنود المختارة. إجمالي المستند الكامل ظاهر للرجوع إليه.'))}</p>` : ''}
     ${state.more ? `<div class="filter-expanded">${optionFilters.slice(1).filter(([, key]) => state.meta?.filters?.[key]?.length).map(([name, key]) => selectFilter(name, key, state, ctx)).join('')}</div>` : ''}
   </section>`;
 }
@@ -100,12 +103,17 @@ function kpiIcon(key, index) {
 
 function kpiGrid(kpis, ctx, offset = 0) {
   if (!kpis?.length) return '';
-  return `<div class="kpis">${kpis.map((kpi, index) => {
+  const chosen = Math.max(0, kpis.findIndex(kpi => kpi.key === 'revenue'));
+  const renderMetric = (kpi, index, primary = false) => {
     const label = ctx.index && kpi.label_ar ? kpi.label_ar : ctx.label(kpi.label);
     const value = ctx.format(kpi.value, kpi.unit);
-    const detail = kpi.delta === undefined || kpi.delta === null ? '' : `<span class="kpi-change ${kpi.delta < 0 ? 'negative' : 'positive'}">${h(ctx.format(kpi.delta, '%'))}</span>`;
-    return `<button class="card kpi" type="button" data-kpi="${index + offset}" aria-label="${h(`${label}: ${value}. ${ctx.translate('evidence')}`)}"><span class="kpi-top"><span class="kpi-icon${index % 4 === 2 ? ' gold' : ''}">${icon(kpiIcon(kpi.key || '', index), 17)}</span><span class="kpi-arrow">${icon('upRight', 15)}</span></span><span class="kpi-label">${h(label)}</span><strong dir="auto">${h(value)}</strong>${detail}</button>`;
-  }).join('')}</div>`;
+    const detail = kpi.delta == null ? '' : `<span class="kpi-change ${kpi.delta < 0 ? 'negative' : 'positive'}">${amount(ctx,kpi.delta,'%')}</span>`;
+    return `<button class="report-measure ${primary ? 'report-measure-primary' : ''}" type="button" data-kpi="${index + offset}" aria-label="${h(`${label}: ${value}. ${ctx.translate('evidence')}`)}">
+      ${primary ? `<span class="report-measure-icon">${icon(kpiIcon(kpi.key || '', index), 23)}</span>` : ''}
+      <span class="report-measure-label">${h(label)}</span><strong>${amount(ctx,kpi.value,kpi.unit)}</strong>${detail}${icon('arrow',14)}
+    </button>`;
+  };
+  return `<div class="report-measures">${renderMetric(kpis[chosen], chosen, true)}<div class="report-measures-list">${kpis.map((kpi,index) => index === chosen ? '' : renderMetric(kpi,index)).join('')}</div></div>`;
 }
 
 export function tableViewState(state, index) {
@@ -120,7 +128,8 @@ function fieldValue(row, column, ctx) {
 function fieldText(value, column, ctx) {
   if (Array.isArray(value)) return value.map((item) => typeof item === 'object' ? JSON.stringify(item) : item).join(', ');
   if (value && typeof value === 'object') return JSON.stringify(value);
-  if (value && (column.unit === 'date' || column.format === 'date')) return ctx.date(value);
+  if (value && (column.unit === 'date' || column.format === 'date' ||
+      (/(^|_)date$/.test(column.key) && /^\d{4}-\d{2}-\d{2}$/.test(String(value))))) return ctx.date(value);
   return ctx.format(value, column.unit || column.format || (column.key === 'percent' ? '%' : ''));
 }
 
@@ -153,6 +162,8 @@ export function statusCell(value, column, ctx) {
   const variant = /critical|fail|reject|cancel|negative/.test(key) ? 'danger' : /high|open|pending|review/.test(key) ? 'warn' : /paid|resolved|success|valid|applied|complete/.test(key) ? 'okay' : 'muted';
   const formatted = h(fieldText(value, column, ctx));
   if (statusColumn && value != null) return `<span class="chip ${variant}">${formatted}</span>`;
+  if (typeof value === 'number' && ['egp', 'currency', 'money'].includes(String(column.unit).toLowerCase())) return amount(ctx, value, column.unit);
+  if (typeof value === 'number' || /(^|_)(date|at)$/.test(column.key)) return `<bdi dir="ltr" class="table-number">${formatted}</bdi>`;
   return formatted;
 }
 
@@ -210,11 +221,17 @@ function body(state, ctx) {
   if (workspace.has(state.page.key)) return renderCommerce(state, ctx);
   const { kpis = [], charts = [], tables = [], notes = [] } = state.data;
   const executive = state.page.key === 'executive';
-  const firstCharts = executive ? charts.slice(0, 2) : charts;
   const forecastCharts = state.page.key === 'forecast' ? ' wide-first' : '';
   const chartGrid = (items, offset = 0) => items.length && state.chartRenderer ? `<div class="charts${forecastCharts}">${items.map((chart, index) => state.chartRenderer(chart, index + offset, ctx)).join('')}</div>` : '';
-  const additional = executive ? `${kpiGrid(kpis.slice(4), ctx, 4)}${chartGrid(charts.slice(2), 2)}` : '';
-  return `${pageControls(state, ctx)}${governanceControls(state, ctx)}${kpiGrid(executive ? kpis.slice(0, 4) : kpis, ctx)}${state.chartError ? `<p role="status">${h(bilingual(ctx, 'Charts are unavailable. Supporting tables are below.', 'الرسوم غير متاحة. الأدلة موجودة في الجداول تحت.'))}</p>` : ''}${chartGrid(firstCharts)}${additional}${state.page.key === 'suppliers' ? comparison(state, ctx) : ''}${tables.map((table, index) => renderTable(table, index, state, ctx)).join('')}${notes.length ? `<details class="card view-notes"><summary>${icon('info', 17)} ${h(t('definitions'))}</summary><ul>${(ctx.index && state.data.notes_ar?.length ? state.data.notes_ar : notes).map((note) => `<li>${h(note)}</li>`).join('')}</ul></details>` : ''}${!(kpis.length || charts.length || tables.length || notes.length) ? `<section class="card empty">${icon('empty', 23)}<p>${h(t('noRows'))}</p></section>` : ''}`;
+  if (executive) {
+    const noteList = notes.length ? `<details class="workspace-fold"><summary>${h(t('definitions'))}</summary><ul>${(ctx.index && state.data.notes_ar?.length ? state.data.notes_ar : notes).map(note => `<li>${h(note)}</li>`).join('')}</ul></details>` : '';
+    return `${operatingWorkspace(state, ctx)}
+      <details class="workspace-fold"><summary>${h(bilingual(ctx, 'Sales trends', 'اتجاهات المبيعات'))}</summary>${chartGrid(charts)}</details>
+      <details class="workspace-fold"><summary>${h(bilingual(ctx, 'Detailed financial and sales measures', 'المؤشرات المالية والتجارية التفصيلية'))}</summary><div class="metric-ledger">${kpis.map((kpi,index) => `<button type="button" data-kpi="${index}"><span>${h(ctx.index && kpi.label_ar ? kpi.label_ar : ctx.label(kpi.label))}</span><strong>${amount(ctx,kpi.value,kpi.unit)}</strong>${icon('arrow',16)}</button>`).join('')}</div></details>
+      <section class="workspace-evidence"><h2>${h(bilingual(ctx, 'Supporting records', 'السجلات والأدلة'))}</h2>${tables.map((table,index) => `<details class="workspace-fold evidence-fold"><summary>${h(ctx.index && table.title_ar ? table.title_ar : ctx.label(table.title))}<span>${h(ctx.format(table.rows.length))}</span></summary>${renderTable(table,index,state,ctx)}</details>`).join('')}</section>
+      <details class="workspace-fold"><summary>${h(bilingual(ctx, 'Evidence assistant', 'المساعد التنفيذي'))}</summary>${copilotPanel(ctx)}</details>${noteList}`;
+  }
+  return `${pageControls(state, ctx)}${governanceControls(state, ctx)}${kpiGrid(kpis, ctx)}${state.chartError ? `<p role="status">${h(bilingual(ctx, 'Charts are unavailable. Supporting tables are below.', 'الرسوم غير متاحة. الأدلة موجودة في الجداول تحت.'))}</p>` : ''}${chartGrid(charts)}${state.page.key === 'suppliers' ? comparison(state, ctx) : ''}${tables.map((table, index) => renderTable(table, index, state, ctx)).join('')}${notes.length ? `<details class="card view-notes"><summary>${icon('info', 17)} ${h(t('definitions'))}</summary><ul>${(ctx.index && state.data.notes_ar?.length ? state.data.notes_ar : notes).map((note) => `<li>${h(note)}</li>`).join('')}</ul></details>` : ''}${!(kpis.length || charts.length || tables.length || notes.length) ? `<section class="card empty">${icon('empty', 23)}<p>${h(t('noRows'))}</p></section>` : ''}`;
 }
 
 function copilotPanel(ctx) {
@@ -225,7 +242,7 @@ function copilotPanel(ctx) {
 export function renderMain(state, ctx) {
   const name = state.page.name[ctx.index];
   return `${(state.meta?.demo_mode || state.data?.demo_mode) ? `<div class="demo-banner" role="status">وضع العرض التجريبي · بيانات اصطناعية فقط</div>` : ""}${state.page.key === "home" && state.data?.source_loaded && !state.error ? "" : `<div class="page-top"><div><h1>${h(name)}</h1><p>${h(state.page.description[ctx.index])}</p></div><div class="page-actions">${actions(state, ctx)}</div></div>`}
-    ${state.page.key === 'executive' ? hero(state, ctx) : ''}${filterPanel(state, ctx)}${state.page.key === "executive" && state.data?.source_loaded ? copilotPanel(ctx) : ""}${state.stale ? `<p class="stale-notice" role="status">${h(bilingual(ctx, 'Showing the last loaded snapshot. Service connection will be checked again.', 'دي آخر لقطة اتحملت. هنعيد التحقق من الاتصال بالخدمة.'))}</p>` : ""}<div class="data-view" aria-busy="${state.loading}">${body(state, ctx)}</div>`;
+    ${filterPanel(state, ctx)}${state.stale ? `<p class="stale-notice" role="status">${h(bilingual(ctx, 'Showing the last loaded snapshot. Service connection will be checked again.', 'دي آخر لقطة اتحملت. هنعيد التحقق من الاتصال بالخدمة.'))}</p>` : ""}<div class="data-view" aria-busy="${state.loading}">${body(state, ctx)}</div>`;
 }
 
 export function rowFields(row, columns, ctx) {

@@ -15,10 +15,11 @@ def grouped_sales(rows, field, name=None):
     for row in rows:
         key = row.get(field)
         if key not in groups:
-            groups[key] = {"id": key, "label": row.get(name or field), "sales": ZERO, "orders": 0}
-        groups[key]["sales"] += row["net"] or ZERO
+            groups[key] = {"id": key, "label": row.get(name or field), "sales": None, "orders": 0}
+        if row["net"] is not None:
+            groups[key]["sales"] = (groups[key]["sales"] or ZERO) + row["net"]
         groups[key]["orders"] += 1
-    return sorted(groups.values(), key=lambda row: (-row["sales"], str(row["label"])))
+    return sorted(groups.values(), key=lambda row: (row["sales"] is None, -(row["sales"] or ZERO), str(row["label"])))
 
 
 def products(lines, descending=True):
@@ -26,13 +27,14 @@ def products(lines, descending=True):
     for row in lines:
         key = row["product_key"]
         if key not in groups:
-            groups[key] = {"id": key, "label": row["product"], "sales": ZERO, "units": ZERO, "lines": 0,
+            groups[key] = {"id": key, "label": row["product"], "sales": None, "units": ZERO, "lines": 0,
                            "category": row["category"], "category_ar": row.get("category_ar"),
                            "category_basis": row.get("category_basis"), "category_evidence": row.get("category_evidence")}
-        groups[key]["sales"] += row["net"] or ZERO
+        if row["net"] is not None:
+            groups[key]["sales"] = (groups[key]["sales"] or ZERO) + row["net"]
         groups[key]["units"] += row["quantity"] or ZERO
         groups[key]["lines"] += 1
-    return sorted(groups.values(), key=lambda row: ((-1 if descending else 1) * row["sales"], str(row["label"])))
+    return sorted(groups.values(), key=lambda row: (row["sales"] is None, (-1 if descending else 1) * (row["sales"] or ZERO), str(row["label"])))
 
 
 def percentile(values, point):
@@ -90,7 +92,7 @@ def customers(retail, sales, reference):
             segment = "New Customers"
         else:
             segment = "Potential Loyalists"
-        preference = products(retail.sales_lines(rows))
+        preference = [item for item in products(retail.sales_lines(rows)) if item["sales"] is not None]
         result.append({
             "id": key, "customer": retail.display(retail.customers, key), "segment": segment,
             "last_purchase": recent[key], "recency": days_since, "frequency": frequency, "monetary": value,
@@ -364,7 +366,7 @@ def alerts(retail, invoice_rows, sales, styles, vendor_rows, stock_rows, referen
             add("vendor_cost_change", "suppliers", row["id"], "medium", "Recorded purchase unit costs increased",
                 f"{row['supplier']} has a {float(row['cost_change']):.1f}% median change among comparable records.",
                 "Verify matching products and dated prices before renegotiating.")
-    active_daily = sorted(grouped_sales(sales, "date"), key=lambda row: row["label"])
+    active_daily = sorted((row for row in grouped_sales(sales, "date") if row["sales"] is not None), key=lambda row: row["label"])
     if len(active_daily) >= 12:
         recent = mean(float(row["sales"]) for row in active_daily[-4:])
         earlier = mean(float(row["sales"]) for row in active_daily[-8:-4])

@@ -43,6 +43,7 @@ def main():
     require(fingerprint == FINGERPRINT, 'This verifier targets the supplied December 10 snapshot only.')
     s = json.loads(raw, parse_float=Decimal)['stores']
     customers = [r for r in s['invoices'] if r['status'] == 'new' and r['accountPartyType'] == 'customer']
+    partners = [r for r in s['invoices'] if r['status'] == 'new' and r['accountPartyType'] in {'supplier', 'importer'}]
     purchases = [r for r in s['supplierPurchases'] if r.get('status') != 'cancelled']
     expected = {'revenue':sum(amount(r['subtotal'])-amount(r['discount']) for r in customers),
                 'orders':len(customers), 'payments':sum(paid(r) for r in customers),
@@ -64,6 +65,29 @@ def main():
     home = get('v1/view/home')
     briefing_sales = next(story['value'] for story in home['stories'] if story['kind'] == 'sales')
     require(amount(briefing_sales) == amount(expected['revenue']), 'Briefing merchandise revenue mismatch.')
+    briefing = home['operating_brief']
+    require(briefing == reports['executive']['operating_brief'], 'Executive and home document scopes differ.')
+    expected_accounts = {
+        'sales': (len(customers), expected['revenue']),
+        'purchases': (len(purchases), expected['vendor_spend']),
+        'account_documents': (len(partners), sum(amount(row['subtotal']) - amount(row['discount']) for row in partners)),
+    }
+    for group, (documents, value) in expected_accounts.items():
+        require(briefing[group]['documents'] == documents and amount(briefing[group]['amount']) == amount(value),
+                'Operating document group mismatch: ' + group)
+    require(amount(briefing['sales']['paid']) == expected['payments'], 'Operating payment mismatch.')
+    require(amount(briefing['sales']['open']) == expected['receivables'], 'Operating balance mismatch.')
+    departments = get('v1/view/store')['departments']
+    for category in departments:
+        scoped = get('view/executive', {'category': category['id']})['operating_brief']['sales']
+        comparable = scoped['amount'] is not None and category['sales'] is not None
+        require((scoped['amount'] is None and category['sales'] is None) or
+                (comparable and amount(scoped['amount']) == amount(category['sales'])), 'Scoped category mismatch: ' + category['id'])
+        require(scoped['paid'] is None and scoped['open'] is None, 'Whole-document amounts leaked into category scope.')
+    finance_tables = {table['key']: table for table in reports['finance']['tables']}
+    require({row['party_type'] for row in finance_tables['invoices']['rows']} == {'customer'}, 'Customer invoice table contains partner accounts.')
+    require({row['party_type'] for row in finance_tables['partner_invoices']['rows']} == {'supplier', 'importer'},
+            'Partner document table contains customer accounts.')
     registry = get('v1/metrics')['metrics']
     require(amount(registry['revenue']['value']) == amount(expected['revenue']), 'Semantic default revenue mismatch.')
     require(amount(registry['receivables']['value']) == amount(expected['receivables']), 'Semantic receivables mismatch.')
@@ -107,6 +131,8 @@ def main():
             'independently_reconciled_kpis':{k:str(v) for k,v in expected.items()},
             'report_api_checks':len(PAGES),'copilot_checks':len(INTENTS)*2,'branch_checks':len(s['branches']),
             'verified_new_surface': ['home revenue', 'metric registry revenue', 'metric registry receivables', 'net profit unavailable'],
+            'document_groups': {key: {'documents': count, 'amount': str(value)} for key, (count, value) in expected_accounts.items()},
+            'category_scope_checks': len(departments), 'finance_party_separation': 'passed',
             'warehouse_table_count_checks':len(summary['reconciliation']),'sqlite_integrity':'ok','csv_invoice_rows':len(rows)}
     out=json.dumps(result,indent=2)
     print(out)

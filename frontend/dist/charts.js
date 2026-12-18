@@ -31,8 +31,9 @@ function number(value) {
 function lineChart(chart, rows, series, ctx, chartIndex) {
   const width = 660;
   const height = 220;
-  const left = 46;
-  const right = width - 13;
+  const reverse = Boolean(ctx.index);
+  const left = reverse ? 13 : 46;
+  const right = width - (reverse ? 46 : 13);
   const top = 14;
   const bottom = height - 39;
   const values = series.flatMap(({key}) => rows.map((row) => number(row[key]))).filter((value) => value !== null);
@@ -47,18 +48,23 @@ function lineChart(chart, rows, series, ctx, chartIndex) {
   const datesAxis = rows.every((row) => typeof row[chart.x] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row[chart.x]));
   const coordinates = datesAxis ? rows.map((row) => Date.parse(row[chart.x])) : rows.map((_, index) => index);
   const span = coordinates.at(-1) - coordinates[0];
-  const x = (index) => span ? left + (coordinates[index] - coordinates[0]) / span * (right - left) : (left + right) / 2;
+  const x = (index) => {
+    if (!span) return (left + right) / 2;
+    const fraction = (coordinates[index] - coordinates[0]) / span;
+    return left + (reverse ? 1 - fraction : fraction) * (right - left);
+  };
   const y = (value) => bottom - (value - min) / (max - min) * (bottom - top);
   const grid = [];
   for (let i = min; i <= max + tick / 2; i += tick) {
-    grid.push(`<text x="${left - 8}" y="${y(i) + 4}" text-anchor="end">${h(ctx.format(Math.abs(i) < 1e-12 ? 0 : i, '', true))}</text><path d="M${left} ${y(i)}H${right}" class="grid-line"/>`);
+    grid.push(`<text x="${reverse ? right + 8 : left - 8}" y="${y(i) + 4}" text-anchor="${reverse ? 'start' : 'end'}">${h(ctx.format(Math.abs(i) < 1e-12 ? 0 : i, '', true))}</text><path d="M${left} ${y(i)}H${right}" class="grid-line"/>`);
   }
   const slots = Math.min(6, rows.length);
   const dates = Array.from({length: slots}, (_, i) => Math.round(i * (rows.length - 1) / Math.max(1, slots - 1)));
   const axis = dates.map((index) => {
     const value = rows[index][chart.x];
     const label = rowLabel(value, ctx);
-    return `<text x="${x(index)}" y="${bottom + 26}" text-anchor="${index === 0 ? 'start' : index === rows.length - 1 ? 'end' : 'middle'}">${h(String(label ?? '').slice(0, 18))}</text>`;
+    const anchor = rows.length === 1 ? 'middle' : index === 0 ? (reverse ? 'end' : 'start') : index === rows.length - 1 ? (reverse ? 'start' : 'end') : 'middle';
+    return `<text x="${x(index)}" y="${bottom + 26}" text-anchor="${anchor}">${h(String(label ?? '').slice(0, 18))}</text>`;
   }).join('');
   const strokes = series.map(({key}, seriesIndex) => {
     const color = palette[seriesIndex % palette.length];
@@ -80,13 +86,15 @@ function lineChart(chart, rows, series, ctx, chartIndex) {
   const hotZones = rows.map((row, index) => {
     const first = series.find(({key}) => number(row[key]) !== null);
     if (!first) return '';
-    const hitLeft = index === 0 ? left : (x(index) + x(index - 1)) / 2;
-    const hitRight = index === rows.length - 1 ? right : (x(index) + x(index + 1)) / 2;
+    const firstEdge = index === 0 ? (reverse ? right : left) : (x(index) + x(index - 1)) / 2;
+    const lastEdge = index === rows.length - 1 ? (reverse ? left : right) : (x(index) + x(index + 1)) / 2;
+    const hitLeft = Math.min(firstEdge, lastEdge);
+    const hitRight = Math.max(firstEdge, lastEdge);
     const hitWidth = hitRight - hitLeft;
     const detail = series.map(({key, label}) => row[key] === null || row[key] === undefined ? '' : ` · ${seriesLabel(label, ctx)} ${ctx.format(row[key], unitFor(chart))}`).join('');
     return `<g class="plot-hot" data-chart="${chartIndex}" data-point="${index}" role="button" tabindex="${rows.length <= 44 || dates.includes(index) ? '0' : '-1'}" aria-label="${h(`${rowLabel(row[chart.x], ctx)}${detail}`)}"><path d="M${x(index)} ${top}V${bottom}" class="plot-guide"/><circle cx="${x(index)}" cy="${y(row[first.key])}" r="4" class="plot-point"/><rect x="${hitLeft}" y="${top}" width="${hitWidth || 12}" height="${bottom - top}" fill="transparent"/></g>`;
   }).join('');
-  return `<div class="line-chart" dir="ltr"><svg class="plot" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-label="${h(chart.title)}"><defs><linearGradient id="area-${chartIndex}" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#4c7dcc" stop-opacity=".21"/><stop offset="100%" stop-color="#4c7dcc" stop-opacity=".015"/></linearGradient></defs>${grid.join('')}${axis}${strokes}${hotZones}</svg><div class="chart-tooltip" hidden></div></div>`;
+  return `<div class="line-chart" dir="ltr"><svg class="plot" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-label="${h(ctx.index && chart.title_ar ? chart.title_ar : ctx.label(chart.title))}"><defs><linearGradient id="area-${chartIndex}" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#4c7dcc" stop-opacity=".21"/><stop offset="100%" stop-color="#4c7dcc" stop-opacity=".015"/></linearGradient></defs>${grid.join('')}${axis}${strokes}${hotZones}</svg><div class="chart-tooltip" dir="${reverse ? 'rtl' : 'ltr'}" hidden></div></div>`;
 }
 
 function barChart(chart, rows, series, ctx, chartIndex) {

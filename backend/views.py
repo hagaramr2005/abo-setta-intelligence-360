@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from datetime import timedelta
 
-from .business import ZERO, day, decimal, eid, money, observed, rate, strip_records, total, uses_egp
+from .business import UNKNOWN, ZERO, day, decimal, eid, money, observed, rate, strip_records, total, uses_egp
 from .planning import alerts, customers, forecast, grouped_sales, products, stock, vendor_metrics
 
 
@@ -38,8 +38,8 @@ COL_UNITS = {
     "replacement_value": "EGP", "net_adjustment": "EGP", "profit_effect": "EGP", "unallocated": "EGP",
     "percent": "%", "period_change": "%", "reference_unit_cost": "EGP",
 }
-INVOICE_PREFIX = ["number", "date", "party_type", "branch", "branch_source"]
-INVOICE_SUFFIX = ["representative", "representative_source", "net", "billed", "paid", "balance", "status"]
+INVOICE_PREFIX = ["number", "date", "party_type", "branch", "suggested_branch", "branch_source"]
+INVOICE_SUFFIX = ["representative", "recorded_representative", "representative_source", "net", "billed", "paid", "balance", "status"]
 INVOICE_COLUMNS = [*INVOICE_PREFIX, "customer", *INVOICE_SUFFIX]
 PARTNER_INVOICE_COLUMNS = [*INVOICE_PREFIX, "account_party", *INVOICE_SUFFIX]
 PRODUCT_MIX_COLUMNS = [*("label sales units lines category category_basis category_evidence".split())]
@@ -51,8 +51,9 @@ SALES_NOTES_AR = [
     "إيراد البضائع هو المجموع الفرعي للفواتير بعد خصم الفاتورة، بدون الشحن والضريبة. ويطرح صافي مبيعات العملاء قيمة البضائع المرتجعة بعد قيمة الاستبدال، حسب تاريخ المرتجع.",
     "يحدد تاريخ الفاتورة نطاق المبيعات، وتظهر الدفعات المرتبطة حتى تاريخ نهاية الفترة عند تحديده. ويطبق مرشح المنتج الخصم التناسبي عند تسوية البنود مع الفاتورة، وتبقى الدفعات والأرصدة على مستوى الفاتورة.",
     "تُجمع الأوصاف اليدوية المتطابقة بعد توحيد النص. ولا يشكل تطابق الوصف وحده رابطًا موثقًا مع سجل المنتج أو رصيد المخزون.",
-    "يظهر الفرع المقترح عند غياب فرع الفاتورة إذا ظهر فرع واحد في معاملات نفس الطرف أو توفر فرع في ملف العميل. تستخدم الفلاتر وإجماليات الفروع الفرع المسجل في الفاتورة.",
-    "يظهر الاسم المكتوب في خانة المندوب عند عدم مطابقته لسجل المندوبين. تعتمد فلاتر المندوبين وتقارير الأداء على الهوية الموثقة.",
+    "يعرض الفرع المقترح في عمود منفصل عند غياب الفرع المؤكّد. تستخدم الفلاتر وإجماليات الفروع الفرع الموثّق فقط.",
+    "يظهر الاسم المكتوب بالفاتورة في عمود منفصل. تستخدم تقارير أداء المندوبين الهوية الموثقة، وتعرض الحالات الأخرى كغير مسندة.",
+    "عند تصفية الأصناف أو الفئات تظهر قيمة البنود التي تسوّت مع إجمالي البضائع. يبقى إجمالي المستند كاملاً كمرجع، وتُخفى دفعاته وأرصدته لأن المصدر لا يوزعها على البنود.",
     "تُصنّف أوصاف بنود الفواتير دون إنشاء رابط بالمخزون. تُحتفظ قيمة البنود المجمّعة بالكامل ضمن فئتها.",
     "تعرض المبالغ بالجنيه المصري وفق سياق هذه النسخة الاحتياطية. حقل العملة غير معبأ، وتستبعد السجلات الموسومة صراحة بعملة أخرى.",
 ]
@@ -134,6 +135,29 @@ def table(key, title, rows, columns, subtitle=None, title_ar=None):
     }
 
 
+def invoice_columns(scope, partner=False):
+    fields = PARTNER_INVOICE_COLUMNS if partner else INVOICE_COLUMNS
+    line_scope = bool(scope.product or scope.category)
+    labels = {
+        "branch": ("Verified branch", "الفرع المؤكّد"),
+        "suggested_branch": ("Suggested branch", "الفرع المقترح"),
+        "branch_source": ("Branch evidence", "دليل الفرع"),
+        "representative": ("Verified representative", "مندوب البيع المؤكّد"),
+        "recorded_representative": ("Recorded name", "الاسم المكتوب بالفاتورة"),
+        "representative_source": ("Representative evidence", "دليل المندوب"),
+        "net": ("Selected line sales" if line_scope else "Merchandise after discount",
+                "قيمة البنود المختارة" if line_scope else "قيمة البضائع بعد الخصم"),
+        "billed": ("Full invoice total", "إجمالي المستند بالكامل"),
+        "paid": ("Document payment allocations", "دفعات المستند المرتبطة"),
+        "balance": ("Document open balance", "رصيد المستند المفتوح"),
+        "account_party": ("Account party", "طرف الحساب"),
+        "date": ("Invoice date", "تاريخ الفاتورة"),
+    }
+    return [{"key": key, "label": labels[key][0], "label_ar": labels[key][1], "unit": COL_UNITS.get(key)}
+            if key in labels else key for key in fields
+            if not (line_scope and key in {"paid", "balance"})]
+
+
 def sales_trend(sales, period="day"):
     groups = {}
     for row in sales:
@@ -169,8 +193,7 @@ def amounts_by(rows, kind, key="amount"):
 def visible_invoice_rows(rows):
     entries = strip_records(rows)
     for row in entries:
-        row["branch"] = row.get("branch_display", row.get("branch"))
-        row["representative"] = row.get("representative_display", row.get("representative"))
+        row["suggested_branch"] = row.get("branch_display") if row.get("suggested_branch_id") else None
     return sorted(entries, key=lambda row: (str(row["date"]), str(row["number"])), reverse=True)
 
 
@@ -251,6 +274,34 @@ class Reports:
     def customer_revenue(self):
         return observed(row["net"] for row in self.sales)
 
+    def operating_brief(self):
+        """Separate sale, purchase and account-document scopes for the workspace."""
+        line_scope = bool(self.scope.product or self.scope.category)
+        purchases = [row for row in self.purchases if row["eligible"]]
+        partners = [row for row in self.invoices if row["eligible"] and row["party_type"] in {"supplier", "importer"}]
+        return {
+            "start": self.scope.start or self.retail.first,
+            "end": self.scope.end or self.retail.last,
+            "line_scope": line_scope,
+            "sales": {"documents": len(self.sales), "amount": self.customer_revenue(),
+                      "priced_documents": sum(row["net"] is not None for row in self.sales),
+                      "billed": observed(row["billed"] for row in self.sales) if not line_scope else None,
+                      "paid": observed(row["paid"] for row in self.sales), "open": balances(self.sales)},
+            "purchases": {"documents": len(purchases), "amount": observed(row["expenditure"] for row in purchases),
+                          "paid": observed(row["paid"] for row in purchases),
+                          "open": observed(row["unallocated"] for row in purchases)},
+            "account_documents": {"documents": len(partners), "amount": observed(row["net"] for row in partners)},
+            "branches": grouped_sales(self.sales, "branch_id", "branch"),
+            "attention": {
+                "missing_branch": sum(row["branch_id"] == UNKNOWN for row in self.sales),
+                "missing_representative": sum(row["representative_id"] == UNKNOWN for row in self.sales),
+                "item_reconciliation": sum(not row["itemized_reconciled"] and not row["amount_only"] for row in self.sales),
+                "stock_risk": sum(row["review"] in {"Negative stock", "Zero recorded stock", "Potential stockout"}
+                                  for row in self.stock_rows),
+                "cost_coverage": self.costs()["coverage"],
+            },
+        }
+
     def return_adjusted(self):
         revenue = self.customer_revenue()
         if revenue is None:
@@ -288,7 +339,8 @@ class Reports:
             "Invoice dates define sales scope. Linked receipts reflect eligible invoice allocations through the selected end date when set. A product selection uses identifiable lines, prorates supported header discounts and leaves payments or balances unallocated.",
             "Manual item descriptions aggregate exact normalized wording. Identical labels do not establish a match to a product master record or inventory balance.",
             "A suggested branch is shown when the invoice branch is missing and the same party has one observed branch or an available customer profile branch. Branch totals and filters use verified invoice branches.",
-    "The representative field shows the label recorded on the invoice when it cannot be matched to the representative register. A representative filter and performance report use verified identities.",
+    "The recorded representative label and suggested branch appear separately from verified attribution. Performance and filters use verified identities.",
+    "Product and category amounts require reconciled invoice lines. Full document totals remain as evidence and document payments and balances are omitted from item-scoped tables.",
     "Product description categories can be assigned without creating a sale-to-stock link. Bundles spanning categories retain their whole line amount.",
     "Amounts are presented in EGP for this Egyptian retail backup. It has no populated currency field; explicitly tagged non-EGP rows are excluded with no FX translation.",
         ]
@@ -303,7 +355,7 @@ class Reports:
         verified_purchases = [row for row in self.purchases if row["eligible"]]
         partner = [row for row in self.invoices if row["eligible"] and row["party_type"] in {"supplier", "importer"}]
         branches = grouped_sales(self.sales, "branch_id", "branch")
-        reps = grouped_sales(self.sales, "representative_display", "representative_display")
+        reps = grouped_sales(self.sales, "representative_id", "representative")
         kpis = [
             metric("revenue", revenue, "EGP", "Subtotal less invoice discount on valid customer invoices. Product filters allocate discounts only on line-reconciled invoices.", "invoices", delta=growth),
             metric("orders", len(self.sales), "count", "Count of eligible current customer invoice headers in scope.", "invoices"),
@@ -319,14 +371,14 @@ class Reports:
             metric("partner_invoices", observed(row["net"] for row in partner), "EGP", "Eligible merchandise invoice activity on supplier or importer accounts, shown as a distinct account flow.", "partner_invoices"),
         ]
         return {
-            "kpis": kpis, "charts": [
+            "operating_brief": self.operating_brief(), "kpis": kpis, "charts": [
                 chart("daily_sales", "Daily customer sales", sales_trend(self.sales), x="date", kind="line", subtitle="Observed invoice dates", evidence="invoices", title_ar="مبيعات العملاء اليومية"),
                 chart("branch_sales", "Branch performance", branches, evidence="invoices", title_ar="أداء الفروع"),
                 chart("weekly_sales", "Weekly customer sales", sales_trend(self.sales, "week"), x="date", kind="line", subtitle="Monday week start. Observed invoices only.", evidence="invoices", title_ar="مبيعات العملاء الأسبوعية"),
-                chart("rep_sales", "Representative labels recorded on customer invoices", reps, evidence="invoices", title_ar="أسماء المندوبين المسجلة في فواتير العملاء"),
+                chart("rep_sales", "Verified representative revenue and unassigned revenue", reps, evidence="invoices", title_ar="المبيعات حسب المندوب المؤكّد وغير المسندة"),
             ], "tables": [
-                table("invoices", "Customer invoice evidence", visible_invoice_rows(self.sales), INVOICE_COLUMNS, title_ar="أدلة فواتير العملاء"),
-                table("partner_invoices", "Supplier and importer invoices", visible_invoice_rows(partner), PARTNER_INVOICE_COLUMNS),
+                table("invoices", "Customer invoice evidence", visible_invoice_rows(self.sales), invoice_columns(self.scope), title_ar="فواتير بيع العملاء"),
+                table("partner_invoices", "Supplier and importer account documents", visible_invoice_rows(partner), invoice_columns(self.scope, True), title_ar="مستندات حسابات الموردين والمستوردين"),
                 table("product_mix", "Recorded product descriptions", products(self.lines), PRODUCT_MIX_COLUMNS),
                 table("customers", "Customer contribution", self.clients, "customer segment monetary contribution frequency recency"),
                 table("purchases", "Supplier purchase evidence", strip_records(verified_purchases), PAYOUT_COLUMNS),
@@ -428,9 +480,11 @@ class Reports:
                 chart("finance_daily", "Customer merchandise sales", sales_trend(self.sales), x="date", kind="line", evidence="invoices"),
                 chart("cash_by_method", "Linked customer receipts by method", amounts_by(customer_receipts, "payment_method"), y="amount", evidence="payments"),
             ], "tables": [
-                table("invoices", "Current invoice evidence", visible_invoice_rows(self.invoices), PARTNER_INVOICE_COLUMNS),
+                table("invoices", "Customer invoices", visible_invoice_rows([row for row in self.invoices if row["party_type"] == "customer"]), invoice_columns(self.scope), title_ar="فواتير العملاء"),
+                table("partner_invoices", "Supplier and importer account documents", visible_invoice_rows([row for row in self.invoices if row["party_type"] != "customer"]), invoice_columns(self.scope, True), title_ar="مستندات الحسابات الأخرى"),
                 table("reconciliation", "Invoice reconciliation", reconcile, "number date status header_residual item_residual amount_only overpayment"),
-                table("payments", "Linked invoice payment allocations", receipts, "date invoice_id party_type payment_method amount source"),
+                table("payments", "Linked customer receipts", customer_receipts, "date invoice_id party_type payment_method amount source", title_ar="دفعات مستندات العملاء"),
+                table("partner_payments", "Linked partner document payments", [row for row in receipts if row["party_type"] != "customer"], "date invoice_id party_type payment_method amount source", title_ar="دفعات مستندات الموردين والمستوردين"),
                 table("ledger", "Ledger postings and possible overlap", ledger, "date party_type supplier type source amount treasury_effect overlap invoice_id"),
                 table("purchases", "Supplier purchase documents", strip_records(eligible_purchases), PAYOUT_COLUMNS),
                 table("expenses", "Operating expenses", expenses, "date type payment_method amount"),
@@ -457,7 +511,7 @@ class Reports:
                 chart("customer_contribution", "Customer sales contribution", [{"id": row["id"], "label": row["customer"], "sales": row["monetary"]} for row in self.clients[:10]], evidence="customers"),
             ], "tables": [table("customers", "Customer retention profiles", self.clients,
                                "customer segment frequency recency monetary average_basket contribution last_purchase preference recommendation"),
-                          table("invoices", "Customer history", visible_invoice_rows(self.sales), INVOICE_COLUMNS)],
+                          table("invoices", "Customer history", visible_invoice_rows(self.sales), invoice_columns(self.scope))],
             "notes": [
                 f"RFM reference date {self.reference or 'unavailable'}. Recency is days since latest purchase, frequency is invoice count and monetary value is recorded merchandise.",
                 "Segments use cohort quantile thresholds, minimum 7 days for the recent band, 21 days for risk, 35 for inactivity, at least two purchases for frequency, and inclusive thresholds for ties.",

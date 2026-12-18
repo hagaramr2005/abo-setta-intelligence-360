@@ -134,6 +134,8 @@ function jumpToTable(table) {
   const section = document.getElementById(`table-${table}`);
   if (!section) return;
   if (drawer.open) drawer.close();
+  const fold = section.closest('details');
+  if (fold) fold.open = true;
   section.scrollIntoView({ behavior: 'smooth', block: 'start' });
   section.querySelector('input')?.focus({ preventScroll: true });
 }
@@ -490,6 +492,7 @@ const workspaceActions = {
     render();
   },
   'story-prev': () => swipeStory(-1),
+  'ops-branch': (button) => navigate('sales', {...state.filters, branch: button.dataset.branch}, 'invoices'),
   'story-next': () => swipeStory(1),
   'story-evidence': (button) => {
     const story = state.data.stories[Number(button.dataset.story)];

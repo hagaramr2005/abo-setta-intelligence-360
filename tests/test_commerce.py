@@ -65,6 +65,43 @@ def test_workspaces_semantic_scope_and_query(instance):
     assert client.get("/api/v1/openapi.json").json()["info"]["version"] == "3.0.0"
 
 
+def test_workspace_separates_documents_and_excludes_unreconciled_lines(instance):
+    client, source, db, payload = instance
+    stores = payload["stores"]
+    stores["invoices"].extend([
+        {"id": "difference", "invoiceDate": "2026-01-05", "accountPartyType": "customer",
+         "subtotal": 100, "total": 100, "items": [{"id": "l3", "productId": "pearl", "qty": 1, "lineTotal": 130}]},
+        {"id": "partner", "invoiceDate": "2026-01-05", "accountPartyType": "importer",
+         "subtotal": 40, "total": 40, "items": [{"id": "l4", "productId": "pearl", "qty": 1, "lineTotal": 40}]},
+    ])
+    stores["supplierPurchases"] = [{"id": "purchase", "date": "2026-01-05", "total": 70,
+                                   "items": [{"id": "pl", "productId": "pearl", "qty": 1, "lineTotal": 70}]}]
+    source.write_text(json.dumps(payload), encoding="utf8")
+    assert run(source, db)["status"] == "completed"
+    cache.invalidate()
+    brief = client.get("/api/v1/view/home").json()["operating_brief"]
+    assert brief["sales"]["amount"] == 190
+    assert brief["purchases"]["amount"] == 70
+    assert brief["account_documents"]["amount"] == 40
+    assert brief["attention"]["item_reconciliation"] == 1
+
+    query = {"product": "pearl"}
+    result = client.get("/api/v1/view/executive", params=query).json()
+    assert result["operating_brief"]["sales"]["amount"] == 54
+    assert result["operating_brief"]["sales"]["paid"] is None
+    table = next(table for table in result["tables"] if table["key"] == "invoices")
+    assert {"paid", "balance"}.isdisjoint(column["key"] for column in table["columns"])
+    assert next(column for column in table["columns"] if column["key"] == "billed")["label_ar"] == "إجمالي المستند بالكامل"
+    rows = {row["id"]: row for row in table["rows"]}
+    assert rows["i"]["net"] == 54 and rows["i"]["billed"] == 90
+    assert rows["difference"]["net"] is None
+    catalog = client.get("/api/v1/view/catalog", params=query).json()
+    assert catalog["products"][0]["sales"] == 54
+    finance = client.get("/api/v1/view/finance").json()
+    assert {row["party_type"] for row in next(table for table in finance["tables"] if table["key"] == "invoices")["rows"]} == {"customer"}
+    assert {row["party_type"] for row in next(table for table in finance["tables"] if table["key"] == "partner_invoices")["rows"]} == {"importer"}
+
+
 def test_decision_transitions_and_role_protection(instance, tmp_path, monkeypatch):
     client, _, db, _ = instance
     path = tmp_path / "accounts.json"

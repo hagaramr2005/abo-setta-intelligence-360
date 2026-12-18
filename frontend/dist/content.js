@@ -40,7 +40,8 @@ const words = {
   invoice_description: ['Invoice line description', 'من وصف البند'],
   mixed_description: ['Mixed-category description', 'بند مختلط'],
   total_only_description: ['Total without an item description', 'إجمالي بلا وصف صنفي'],
-  overview: ['Business intelligence', 'ذكاء الأعمال'], planning: ['Planning & decisions', 'التخطيط والقرارات'], governance: ['Data governance', 'حوكمة البيانات'],
+  overview: ['Business intelligence', 'ذكاء الأعمال'], planning: ['Planning & decisions', 'التخطيط والقرارات'], governance: ['Data & governance', 'البيانات والضبط'],
+  work: ['Workspace', 'مساحة العمل'], trade: ['Trade operations', 'عمليات التجارة'],
   workspace: ['Retail intelligence workspace', 'مساحة عمل ذكاء التجزئة'], navigation: ['Main navigation', 'التنقل الرئيسي'], menu: ['Toggle navigation', 'فتح أو إغلاق التنقل'], skip: ['Skip to content', 'تخطي إلى المحتوى'],
   connected: ['Warehouse ready', 'المستودع جاهز'], unconnected: ['Source required', 'المصدر مطلوب'], connecting: ['Connecting', 'جارٍ الاتصال'], unavailable: ['Service unavailable', 'الخدمة غير متاحة'],
   subtitle: ['From Raw Data to Intelligent Retail Decisions', 'من البيانات الخام إلى قرارات تجزئة ذكية'], companyServices: ['Data and AI Solutions', 'حلول البيانات والذكاء الاصطناعي'],
@@ -69,6 +70,13 @@ const words = {
 };
 
 const labels = {
+  'Monetary': 'قيمة الشراء', 'Unallocated': 'الرصيد غير المسوّى', 'Type': 'النوع',
+  'Returned value': 'قيمة المرتجع', 'Replacement value': 'قيمة البديل', 'Net adjustment': 'صافي التسوية',
+  'Cash effect': 'الأثر النقدي', 'Profit effect': 'الأثر على الربح', 'Reference unit cost': 'تكلفة الوحدة المرجعية',
+  'Reference exposure': 'القيمة المرجعية للمخزون', 'Verified branch': 'الفرع المؤكّد', 'Suggested branch': 'الفرع المقترح',
+  'Recorded name': 'الاسم المكتوب بالفاتورة', 'Verified representative': 'المندوب المؤكّد', 'Invoice date': 'تاريخ الفاتورة',
+  'Daily customer sales': 'مبيعات العملاء اليومية', 'Weekly customer sales': 'مبيعات العملاء الأسبوعية',
+  'Current invoice evidence': 'مستندات الفواتير الحالية',
   'Related party branches': 'فروع ظهرت في فواتير نفس الطرف', 'Branch display': 'الفرع المعروض',
   'Recorded representative': 'اسم المندوب بالفاتورة', 'Representative display': 'المندوب المعروض',
   'Account party': 'اسم الطرف', 'Branch source': 'دليل الفرع', 'Representative source': 'دليل المندوب',
@@ -153,7 +161,7 @@ export function locale(language = "ar") {
     const type = String(unit || '').toLowerCase();
     const options = compact ? { notation: 'compact', maximumFractionDigits: 1 } : { maximumFractionDigits: 2 };
     const number = new Intl.NumberFormat(index ? 'ar-EG' : 'en-EG', options).format(value);
-    if (['egp', 'currency', 'money'].includes(type)) return `${number}\u00a0${index ? 'ج.م.' : 'EGP'}`;
+    if (['egp', 'currency', 'money'].includes(type)) return `${number}\u00a0${index ? 'جنيه' : 'EGP'}`;
     if (['%', 'percent', 'percentage', 'pct'].includes(type)) {
       const fractional = Math.abs(value) >= 99.99 && Math.abs(value) < 100 ? 4 : 2;
       return `${new Intl.NumberFormat(index ? 'ar-EG' : 'en-EG', {maximumFractionDigits: fractional}).format(value)}${index ? '٪' : '%'}`;

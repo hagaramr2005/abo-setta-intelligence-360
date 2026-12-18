@@ -110,23 +110,22 @@ try {
   await send('Emulation.setDeviceMetricsOverride', {width:1440, height:1000, deviceScaleFactor:1, mobile:false});
   const navigation = await send('Page.navigate', {url: base.origin + '/#home'});
   assert.equal(navigation.errorText, undefined, navigation.errorText);
-  await visible('.editorial-hero img');
-  await until(() => evaluate('document.querySelector(".editorial-image img")?.naturalWidth > 0'), 'editorial image');
-  await until(() => evaluate('document.querySelector(".editorial-brand img")?.naturalWidth > 0 && document.querySelector(".brand img")?.naturalWidth > 0'), 'Abo Setta logo');
-  await visible('.story-card');
+  await visible('.operation-cover');
+  await until(() => evaluate('document.querySelector(".operation-identity img")?.naturalWidth > 0 && document.querySelector(".brand img")?.naturalWidth > 0'), 'Abo Setta logo');
+  await visible('.account-lane');
   await screenshot('home-desktop');
   const qa = {initialTiming: await evaluate('aboTiming'), views: {}, browser: await evaluate('navigator.userAgent')};
   assert.equal(await evaluate('document.documentElement.dir'), 'rtl');
   assert.equal(await evaluate('document.querySelector(".brand [data-company-name]").textContent'), 'HVIA');
-  assert.equal(await evaluate('document.querySelector(".editorial-brand [data-company-name]").textContent'), 'HVIA');
+  assert.equal(await evaluate('document.querySelector(".operation-identity [data-company-name]").textContent'), 'HVIA');
   assert.equal(await evaluate('/[A-Za-z]/.test(document.querySelector("#app").innerText.replace(/\\bHVIA\\b/g, ""))'), false);
   assert.equal(await evaluate(`(async () => {
     const data = await fetch('/api/v1/view/home').then(response=>response.json());
-    const story = data.stories.find(row=>row.kind==='sales');
-    return document.querySelector('.story-sales > strong').textContent.includes(new Intl.NumberFormat('ar-EG').format(story.value));
+    return document.querySelector('.lead-value > strong').textContent.includes(new Intl.NumberFormat('ar-EG').format(data.operating_brief.sales.amount)) &&
+      document.querySelector('.purchases-lane').textContent.includes(new Intl.NumberFormat('ar-EG').format(data.operating_brief.purchases.amount));
   })()`), true);
   const storyControl = await evaluate(`(() => {
-    const r = document.querySelector('[data-action="story-next"]').getBoundingClientRect();
+    const r = document.querySelector('[data-action="more"]').getBoundingClientRect();
     return {x:r.x+r.width/2, y:r.y+r.height/2};
   })()`);
   await send('Input.dispatchMouseEvent', {type:'mousePressed', button:'left', clickCount:1, ...storyControl});
@@ -140,6 +139,9 @@ try {
     await visible(selector);
     assert.equal(await evaluate('Boolean(document.querySelector(".data-view .empty [data-action=retry]"))'), expectError, route);
   }
+  await click('[data-action=more]');
+  await click('.workspace-fold summary');
+  await visible('.story-card');
   await click('[data-action=story-evidence]');
   await visible('#table-invoices tbody');
   assert.equal(await evaluate('location.hash'), '#sales');
@@ -147,6 +149,7 @@ try {
   await click('[data-action=department]');
   await visible('.product-card');
   assert.equal(await evaluate('new URLSearchParams(location.search).has("category")'), true);
+  await visible('.scope-pill');
   await click('[data-action=product-evidence]');
   await visible('#drawer[open] .commerce-details, #drawer[open] .drawer-body');
   await click('[data-action=close-drawer]');
@@ -176,11 +179,21 @@ try {
   await click('[data-action=close-drawer]');
   await click('[data-action=language]');
   assert.equal(await evaluate('document.documentElement.dir'), 'ltr');
-  await navigate('home', '.editorial-hero');
-  assert.match(await evaluate('document.querySelector(".editorial-copy h1").textContent'), /business/i);
+  await navigate('home', '.operation-cover');
+  assert.match(await evaluate('document.querySelector(".operation-intro h1").textContent'), /business/i);
   await screenshot('home-english');
   await click('[data-action=language]');
   assert.equal(await evaluate('document.documentElement.dir'), 'rtl');
+  await navigate('executive', '.operation-cover');
+  await screenshot('executive-desktop');
+  await click('.workspace-fold summary');
+  await visible('.plot');
+  assert.equal(await evaluate(`(() => {
+    const points = [...document.querySelectorAll('.plot')][0].querySelectorAll('.plot-hot circle');
+    return points.length > 1 && Number(points[0].getAttribute('cx')) > Number(points[points.length-1].getAttribute('cx'));
+  })()`), true);
+  await click('.chart-card [data-table-jump=invoices]');
+  await visible('#table-invoices tbody');
 
   const routes = ['home','store','catalog','assistant','decisions','executive','sales','finance','customers','suppliers',
     'inventory','forecast','actions','invoice_review','quality','etl','warehouse','reports','engineering','profiling',
@@ -204,19 +217,19 @@ try {
       }
       assert.ok(metrics.title, route);
       qa.views[width][route] = metrics;
-      if (['home','store','catalog','invoice_review'].includes(route) && width !== 1440) {
+      if (['home','executive','store','catalog','invoice_review'].includes(route) && width !== 1440) {
         await screenshot(route + '-' + width);
       }
     }
   }
-  await navigate('home', '.editorial-hero');
+  await navigate('home', '.operation-cover');
   await send('Network.setBlockedURLs', {urls:['*/api/v1/view/catalog*']});
   await navigate('catalog', '.data-view .empty [data-action=retry]', true);
   await send('Network.setBlockedURLs', {urls:[]});
   await click('[data-action=retry]');
   await visible('.product-card');
   qa.networkRecovery = true;
-  await navigate('executive', '[data-kpi]');
+  await navigate('executive', '.operation-cover');
   await send('Emulation.setEmulatedMedia', {media:'print'});
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".sidebar")).display'), 'none');
   assert.deepEqual(errors, []);

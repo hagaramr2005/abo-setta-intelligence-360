@@ -435,7 +435,8 @@ class Retail:
         item_total = observed(row["line_total"] for row in all_lines)
         has_complete_lines = bool(all_lines) and all(row["line_total"] is not None for row in all_lines)
         item_residual = subtotal - item_total if subtotal is not None and item_total is not None else None
-        itemized = has_complete_lines and item_residual == ZERO and subtotal > ZERO
+        itemized = has_complete_lines and item_residual == ZERO and (
+            subtotal > ZERO or (subtotal == ZERO and discount == ZERO))
         selected_amount = total(row["line_total"] for row in selected_lines)
         allocations = ZERO
         running_amount = ZERO
@@ -443,11 +444,9 @@ class Retail:
             row["net"] = None
             if itemized:
                 running_amount += row["line_total"]
-                allocated_through_line = money(discount * running_amount / subtotal)
+                allocated_through_line = money(discount * running_amount / subtotal) if subtotal else ZERO
                 row["net"] = row["line_total"] - allocated_through_line + allocations
                 allocations = allocated_through_line
-            elif discount == ZERO:
-                row["net"] = row["line_total"]
         scoped_discount = total(row["line_total"] - row["net"] for row in selected_lines if row["net"] is not None)
         payments = self.payment_rows(invoice, scope)
         paid = total(row["amount"] for row in payments)
@@ -479,6 +478,7 @@ class Retail:
             "subtotal": (selected_amount if itemized else None) if line_scope else subtotal,
             "discount": (scoped_discount if itemized else None) if line_scope else discount,
             "net": (selected_amount - scoped_discount if itemized else None) if line_scope else net,
+            "line_scope": line_scope, "itemized_reconciled": itemized,
             "billed": total_amount, "shipping": shipping, "tax": tax,
             "paid": paid if not line_scope else None, "balance": balance if not line_scope else None,
             "overpayment": max(ZERO, paid - total_amount) if total_amount is not None and not line_scope else None,
