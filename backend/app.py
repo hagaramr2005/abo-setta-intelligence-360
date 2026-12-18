@@ -684,10 +684,10 @@ def frontend(asset: str):
         if not requested.is_relative_to(dist):
             raise HTTPException(404, "Unknown asset.")
         if requested.is_file():
-            return FileResponse(requested)
+            return FileResponse(requested, headers={"Cache-Control": "no-cache"})
         if "." in Path(asset).name or asset.startswith("assets/"):
             raise HTTPException(404, "Unknown asset.")
     index = dist / "index.html"
     if not index.is_file():
         raise HTTPException(503, "Build the bundled frontend before opening the application.")
-    return FileResponse(index)
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

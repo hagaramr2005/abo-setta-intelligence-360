@@ -216,6 +216,16 @@ try {
         assert.fail(JSON.stringify({route, width, ...metrics, overflow}));
       }
       assert.ok(metrics.title, route);
+      if (route === 'customers' || route === 'inventory') {
+        const labels = route === 'customers'
+          ? ['عملاء بحاجة إلى متابعة', 'حصة أعلى خمسة عملاء من المبيعات']
+          : ['شراء من مورد', 'الكمية بعد الحركة', 'موقع المخزون'];
+        await until(() => evaluate(`(() => {
+          const content = document.querySelector('#main').textContent;
+          return ${JSON.stringify(labels)}.every(label => content.includes(label));
+        })()`), `Arabic business labels on ${route}`);
+        if (width === 1440) await screenshot(route + '-desktop');
+      }
       qa.views[width][route] = metrics;
       if (['home','executive','store','catalog','invoice_review'].includes(route) && width !== 1440) {
         await screenshot(route + '-' + width);

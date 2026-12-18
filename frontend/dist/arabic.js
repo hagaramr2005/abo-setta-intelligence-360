@@ -1,3 +1,5 @@
+import { normalizeTerm, translatedTerms } from './arabic_terms.js';
+
 const equivalents = {
   'abo setta intelligence 360': 'أبو ستة لذكاء التجزئة ٣٦٠', 'abo setta': 'أبو ستة',
   'intelligence 360': 'ذكاء التجزئة ٣٦٠', hvia: 'إتش في آي إيه',
@@ -63,37 +65,108 @@ const equivalents = {
   'invoice balance past recorded due date': 'رصيد فاتورة بعد تاريخ الاستحقاق',
   'customer sales shifted across observed days': 'تغيّر المبيعات بين أيام الرصد',
   'approved': 'معتمد', 'confirm': 'اعتماد', 'clear': 'إلغاء الاعتماد', 'recorded label': 'اسم مسجّل',
+  ...translatedTerms,
 };
 
-const alpha = {
-  a:'أ', b:'ب', c:'ك', d:'د', e:'إ', f:'ف', g:'ج', h:'هـ', i:'ي', j:'ج', k:'ك', l:'ل', m:'م',
-  n:'ن', o:'و', p:'ب', q:'ق', r:'ر', s:'س', t:'ت', u:'و', v:'ف', w:'و', x:'كس', y:'ي', z:'ز',
+// Literal product and record codes use the Arabic names of the individual letters.
+const codeLetters = {
+  a:'إيه', b:'بي', c:'سي', d:'دي', e:'إي', f:'إف', g:'جي', h:'إتش', i:'آي', j:'جاي', k:'كي', l:'إل', m:'إم',
+  n:'إن', o:'أو', p:'بي', q:'كيو', r:'آر', s:'إس', t:'تي', u:'يو', v:'في', w:'دبليو', x:'إكس', y:'واي', z:'زد',
 };
-const digraph = {sh:'ش', ch:'تش', th:'ث', kh:'خ', gh:'غ', ph:'ف', oo:'و', ee:'ي', ou:'و', ai:'اي', ck:'ك'};
-
+const digits = value => String(value).replace(/[0-9]/g, digit => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
 export const westernDigits = value => String(value ?? '').replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replaceAll('٫', '.');
 
-const key = value => value.toLowerCase().replaceAll('_', ' ').trim();
-const terms = Object.keys(equivalents).filter(value => value.includes(' ') || value.includes('-'))
-  .sort((a,b)=>b.length-a.length).map(value=>value.replace(/[.*+?^$|{}()[\]\\]/g,'\\$&').replaceAll(' ','[ _]+'));
+const key = normalizeTerm;
+const terms = Object.keys(equivalents).filter(value => (value.includes(' ') || value.includes('-')) && value.length < 90)
+  .sort((a,b)=>b.length-a.length).map(value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replaceAll(' ','[ _]+'));
 const phrase = new RegExp('(?<![A-Za-z])(?:' + terms.join('|') + ')(?![A-Za-z])','gi');
+const unavailableTranslation = 'وصف يحتاج ترجمة';
+
+function codeLabel(code) {
+  return digits(code.replace(/[A-Za-z]+/g, part => [...part].map(letter => codeLetters[letter.toLowerCase()]).join(' ')));
+}
+
+function sourceField(text) {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*(?:\[\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\])?)+$/.test(text)) return null;
+  const segments = text.split('.').map(segment => equivalents[key(segment.replace(/\[\]$/, ''))]);
+  return segments.every(Boolean) ? segments.join(' / ') : null;
+}
+
+function explanation(text) {
+  const rules = [
+    [/^(\d+) days since last purchase, (\d+) eligible invoices, ([\d,.]+) EGP recorded merchandise\.$/i,
+      (_, days, count, amount) => `مرّ ${days} يومًا منذ آخر شراء، وعدد الفواتير المؤهلة ${count} بقيمة بضائع مسجلة ${amount} جنيه`],
+    [/^([\d,]+) priced purchase documents, ([\d.]+)% of scoped expenditure, (\d+)\/(\d+) documents with linked payment events\.$/i,
+      (_, count, share, paid, total) => `${count} مستند شراء بقيمة معلومة، بنسبة ${share}٪ من قيمة النطاق، و${paid} من ${total} مستندًا لها دفعات مرتبطة`],
+    [/^Invoice-level discount ([\d,.]+) EGP on ([\d,.]+) EGP subtotal\.$/i,
+      (_, discount, subtotal) => `خصم فاتورة بقيمة ${discount} جنيه من مجموع فرعي ${subtotal} جنيه`],
+    [/^Linked receipt allocations exceed the bill by ([\d,.]+) EGP\.$/i,
+      (_, amount) => `الدفعات المرتبطة تتجاوز إجمالي الفاتورة بمبلغ ${amount} جنيه`],
+    [/^(\d+) selected customer invoices contain at least one uncosted line\.$/i,
+      (_, count) => `${count} فاتورة عملاء ضمن النطاق تتضمن بندًا واحدًا على الأقل دون تكلفة`],
+    [/^Invoice merchandise ([\d,.]+) EGP compared with cohort median ([\d,.]+) EGP\.$/i,
+      (_, total, median) => `قيمة بضائع الفاتورة ${total} جنيه مقارنة بوسيط المجموعة ${median} جنيه`],
+    [/^([\d,.]+) EGP, (\d+) lines and ([\d.]+)% discount share\.$/i,
+      (_, total, lines, discount) => `${total} جنيه، ${lines} بندًا ونسبة خصم ${discount}٪`],
+    [/^(.+) shows ([\d,.-]+) recorded stock units at the available snapshot\.$/i,
+      (_, product, quantity) => `${arabicText(product)} رصيده المسجل ${quantity} وحدة في أحدث لقطة متاحة`],
+    [/^Mean observed-day sales changed by ([+-]?[\d.]+)% across two four-day windows\.$/i,
+      (_, change) => `تغير متوسط المبيعات اليومية المرصودة بنسبة ${change}٪ بين فترتين من أربعة أيام`],
+    [/^Reorder calculations are advisory\. The current scenario assumes (\d+) active sales observations to receive stock; transaction-linked demand must exist before any quantity is suggested\.$/i,
+      (_, days) => `اقتراح إعادة الطلب استرشادي ويفترض ${days} يوم بيع مرصودًا لوصول المخزون. يلزم وجود طلب مرتبط بحركات موثقة لاقتراح الكمية.`],
+    [/^RFM reference date (\d{4}-\d{2}-\d{2})\. Recency is days since latest purchase, frequency is invoice count and monetary value is recorded merchandise\.$/i,
+      (_, date) => `تاريخ تحليل العملاء ${date}. الحداثة هي الأيام منذ آخر شراء، والتكرار عدد الفواتير، والقيمة هي قيمة البضائع المسجلة.`],
+  ];
+  for (const [pattern, formatter] of rules) {
+    const match = text.match(pattern);
+    if (match) return formatter(...match);
+  }
+  return null;
+}
 
 export function arabicText(raw) {
   if (raw === null || raw === undefined) return '';
   const text = String(raw);
+  if (text === 'HVIA') return text;
   const direct = equivalents[key(text)] ?? equivalents[text];
-  if (direct) return direct;
+  if (typeof direct === 'string') return direct;
   if (!/[A-Za-z0-9]/.test(text)) return text;
-  return text.replace(/(?<![A-Za-z])INV-(?=[0-9])/gi, 'فاتورة ')
+  const field = sourceField(text);
+  if (field) return field;
+  const described = explanation(text);
+  if (described) return digits(described);
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) return digits(text.replace('T', ' ').replace(/Z$/, ''));
+  if (/^v\d+_[a-z_]+$/i.test(text)) {
+    const [version, ...words] = text.split('_');
+    const label = equivalents[key(words.join(' '))];
+    if (label) return digits(`${label} (إصدار ${version.slice(1)})`);
+  }
+  if (/^[a-f0-9]{12,}$/i.test(text) && /[0-9]/.test(text)) return codeLabel(text);
+  if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(text)) return codeLabel(text);
+  if (/^[A-Z]{2,6}-\d{10,}-[a-z0-9]{3,12}$/i.test(text)) return codeLabel(text);
+  if (/^(?:NoneType|str|int|float|bool|dict|list) \(\d+\)(?:, (?:NoneType|str|int|float|bool|dict|list) \(\d+\))*$/.test(text)) {
+    const types = {NoneType:'قيمة مفقودة', str:'نص', int:'عدد صحيح', float:'عدد عشري', bool:'قيمة منطقية', dict:'كائن', list:'قائمة'};
+    return digits(text.replace(/[A-Za-z]+/g, type => types[type]));
+  }
+  if (/^[A-Za-z0-9]+$/.test(text) && /[A-Za-z]/.test(text) &&
+      (/\d/.test(text) || (text === text.toUpperCase() && text.length <= 8))) return codeLabel(text);
+  let missing = false;
+  const localized = text.replace(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}(?:\.\d+)?)(?:Z|\+00:00)?/g, '$1 $2')
+    .replace(/(?<![A-Za-z])INV-(?=[0-9])/gi, 'فاتورة ')
     .replace(/(?<![A-Za-z])PUR-(?=[0-9])/gi, 'مشتريات ')
     .replace(/(?<![A-Za-z])RFQ-(?=[0-9])/gi, 'طلب عرض ')
+    .replace(/\b[A-Za-z]{1,4}\d+[A-Za-z0-9]*\b|\b\d+[A-Za-z]{1,4}\b/g, match => codeLabel(match))
     .replace(phrase, match => equivalents[key(match).replace(/\s+/g, ' ')] ?? match)
     .replace(/[A-Za-z]+(?:_[A-Za-z]+)*/g, match => {
+      if (match === 'HVIA') return match;
       const replacement = equivalents[key(match)] ?? equivalents[match];
       if (replacement) return replacement;
-      return match.toLowerCase().replace(/sh|ch|th|kh|gh|ph|oo|ee|ou|ai|ck|[a-z]|_/g, token => digraph[token] ?? alpha[token] ?? ' ');
-    })
-    .replace(/[0-9]/g, digit => '٠١٢٣٤٥٦٧٨٩'[Number(digit)]);
+      if (match.length === 1 || (match === match.toUpperCase() && match.length <= 8)) return codeLabel(match);
+      missing = true;
+      return unavailableTranslation;
+    });
+  if (missing && !/[\u0600-\u06ff]/.test(text)) return unavailableTranslation;
+  return digits(localized.replace(/(?:وصف يحتاج ترجمة\s*){2,}/g, unavailableTranslation));
 }
 
 const readableAttributes = ['aria-label', 'aria-description', 'aria-valuetext', 'title', 'placeholder', 'alt'];
